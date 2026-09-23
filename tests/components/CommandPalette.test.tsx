@@ -58,6 +58,7 @@ describe('CommandPalette Component', () => {
     ownshipNavMode: NavMode.REAL,
     toggleNavMode: vi.fn(),
     setOwnshipNavMode: vi.fn(),
+    onOpenPieMenu: vi.fn(),
   };
 
   it('renders input field when open', () => {
@@ -79,5 +80,27 @@ describe('CommandPalette Component', () => {
 
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(mockProps.onClose).toHaveBeenCalled();
+  });
+
+  it('opens the track menu from its badge without executing the row', () => {
+    const onOpenPieMenu = vi.fn();
+    const onPan = vi.fn();
+    render(<CommandPalette {...mockProps} onOpenPieMenu={onOpenPieMenu} onPan={onPan} />);
+
+    fireEvent.change(screen.getByPlaceholderText("Type a command (e.g., 'DCT', 'TK2 180 5')..."), { target: { value: 'TARGET1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open pie menu for TARGET1' }));
+
+    expect(onOpenPieMenu).toHaveBeenCalledWith({ type: 'ENTITY', entityId: 'target1' });
+    expect(onPan).not.toHaveBeenCalled();
+  });
+
+  it('opens the map menu at parsed coordinates from its badge', () => {
+    const onOpenPieMenu = vi.fn();
+    render(<CommandPalette {...mockProps} onOpenPieMenu={onOpenPieMenu} />);
+
+    fireEvent.change(screen.getByPlaceholderText("Type a command (e.g., 'DCT', 'TK2 180 5')..."), { target: { value: '45, 6' } });
+    fireEvent.click(screen.getByRole('button', { name: /Open pie menu for COPY POS:/ }));
+
+    expect(onOpenPieMenu).toHaveBeenCalledWith({ type: 'MAP', position: { lat: 45, lon: 6 } });
   });
 });

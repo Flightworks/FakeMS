@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L, { LatLngExpression } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Entity, EntityType, MapMode, PrototypeSettings, SystemStatus, StabMode } from '../types';
+import { Entity, EntityType, MapMode, PrototypeSettings, SystemStatus, StabMode, PieMenuTarget } from '../types';
 import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './IconSymbols';
 import { PieMenu, PieMenuOption } from './PieMenu';
 import {
@@ -50,10 +50,52 @@ interface MapDisplayProps {
   setMapMode: (m: MapMode) => void;
   groundAnchor: {lat: number, lon: number} | null;
   onGhostEvent?: (isGhost: boolean) => void;
+  pieMenuRequest?: { id: number; target: PieMenuTarget } | null;
 }
 
 
 const EARTH_RADIUS = 6378137;
+
+const PaletteMenuBridge: React.FC<{
+  request?: { id: number; target: PieMenuTarget } | null;
+  entities: Entity[];
+  ownship: Entity;
+  rotation: number;
+  onOpen: (x: number, y: number, type: 'MAP' | 'ENTITY', entityId?: string) => void;
+}> = ({ request, entities, ownship, rotation, onOpen }) => {
+  const map = useMap();
+  const lastHandledId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!request || lastHandledId.current === request.id) return;
+    lastHandledId.current = request.id;
+
+    const target = request.target;
+    const entity = target.type === 'ENTITY'
+      ? [ownship, ...entities].find(item => item.id === target.entityId)
+      : undefined;
+    if (target.type === 'ENTITY' && !entity) return;
+    const position = target.type === 'MAP' ? target.position : entity!.position;
+    const point = map.latLngToContainerPoint([position.lat, position.lon]);
+    const size = map.getSize();
+    const angle = rotation * Math.PI / 180;
+    const dx = point.x - size.x / 2;
+    const dy = point.y - size.y / 2;
+    const viewport = map.getContainer().parentElement?.getBoundingClientRect();
+    if (!viewport) return;
+
+    const marginX = Math.min(180, viewport.width / 2);
+    const marginY = Math.min(180, viewport.height / 2);
+    const screenX = viewport.left + viewport.width / 2 + dx * Math.cos(angle) - dy * Math.sin(angle);
+    const screenY = viewport.top + viewport.height / 2 + dx * Math.sin(angle) + dy * Math.cos(angle);
+    const x = Math.max(viewport.left + marginX, Math.min(viewport.right - marginX, screenX));
+    const y = Math.max(viewport.top + marginY, Math.min(viewport.bottom - marginY, screenY));
+
+    onOpen(x, y, target.type, target.type === 'ENTITY' ? target.entityId : undefined);
+  }, [request, entities, ownship, rotation, map, onOpen]);
+
+  return null;
+};
 
 // Deprecated projection helpers. We now use native lat/lon. Validate if still needed elsewhere.
 // const metersToLatLon = ...
@@ -279,7 +321,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   onResetStab,
   setMapMode,
   groundAnchor,
-  onGhostEvent
+  onGhostEvent,
+  pieMenuRequest
 }) => {
   const [pieMenu, setPieMenu] = useState<{ x: number, y: number, type: 'ENTITY' | 'MAP', entityId?: string } | null>(null);
   const [longPressIndicator, setLongPressIndicator] = useState<{ x: number, y: number } | null>(null);
@@ -608,6 +651,14 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           onMapMove={handleMapMove}
           onMapZoom={handleMapZoom}
           isPanning={isDraggingRef.current}
+        />
+
+        <PaletteMenuBridge
+          request={pieMenuRequest}
+          entities={entities}
+          ownship={ownship}
+          rotation={mapRotation}
+          onOpen={openMenu}
         />
 
         <GhostTracker 

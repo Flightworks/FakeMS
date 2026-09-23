@@ -1,4 +1,4 @@
-import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode } from '../types';
+import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode, PieMenuTarget } from '../types';
 import { Zap, Radio, Anchor, Eye, Navigation, Compass, Target, Calculator, MapPin, Crosshair, History, FileText, Copy } from 'lucide-react';
 import { create, all } from 'mathjs';
 import Fuse from 'fuse.js';
@@ -40,6 +40,7 @@ export interface CommandOption {
     isHistory?: boolean;
     autocompleteValue?: string;
     historyValue?: string;
+    pieMenuTarget?: PieMenuTarget;
 }
 
 // Improved Fuzzy Coordinate Parser
@@ -266,7 +267,8 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
                 icon: Copy,
                 action: () => { navigator.clipboard.writeText(`${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`); },
                 keywords: ['copy', 'coord', 'pos'],
-                isPreview: false
+                isPreview: false,
+                pieMenuTarget: { type: 'MAP', position: { lat: coords.lat, lon: coords.lon } }
             });
             // Add option to copy original text
             commands.push({
@@ -286,7 +288,8 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
                 icon: MapPin,
                 action: () => panTo(coords.lat, coords.lon),
                 keywords: ['fly', 'goto', 'coord'],
-                isPreview: true
+                isPreview: true,
+                pieMenuTarget: { type: 'MAP', position: { lat: coords.lat, lon: coords.lon } }
             });
         }
     }
@@ -302,7 +305,8 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
             // Pass native Lat/Lon to panTo
             action: () => panTo(proj.target.lat, proj.target.lon),
             keywords: ['proj'],
-            isPreview: true
+            isPreview: true,
+            pieMenuTarget: { type: 'MAP', position: proj.target }
         });
     }
 
@@ -384,7 +388,8 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
                     action: () => { /* Select/Focus logic handled by autocomplete */ },
                     keywords: [e.label, e.type, 'track'],
                     type: 'entity',
-                    autocompleteValue: e.label + ' '
+                    autocompleteValue: e.label + ' ',
+                    pieMenuTarget: { type: 'ENTITY' as const, entityId: e.id }
                 },
                 // 2. Direct To Item (for Execution)
                 {
@@ -397,7 +402,8 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
                     },
                     keywords: ['dct', 'goto', 'direct', e.label],
                     type: 'command',
-                    historyValue: `DCT ${e.label}`
+                    historyValue: `DCT ${e.label}`,
+                    pieMenuTarget: { type: 'ENTITY' as const, entityId: e.id }
                     // No autocompleteValue -> Click executes immediately
                 }
             ])

@@ -7,11 +7,13 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { DocumentViewer } from './components/DocumentViewer';
 import { OwnshipPanel, TargetPanel } from './components/InfoPanels';
-import { Entity, EntityType, MapMode, SystemStatus, PrototypeSettings, StabMode, NavMode } from './types';
+import { Entity, EntityType, MapMode, SystemStatus, PrototypeSettings, StabMode, NavMode, PieMenuTarget } from './types';
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 
 const DEFAULT_ORIGIN = { lat: 34.0522, lon: -118.2437 };
+
+type PieMenuRequest = { id: number; target: PieMenuTarget };
 
 const INITIAL_OWNSHIP: Entity = {
   id: 'ownship',
@@ -51,6 +53,7 @@ const App: React.FC = () => {
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [pieMenuRequest, setPieMenuRequest] = useState<PieMenuRequest | null>(null);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
   const lastOriginRef = useRef<{ lat: number, lon: number }>(INITIAL_OWNSHIP.position);
@@ -368,6 +371,7 @@ const App: React.FC = () => {
             setMapMode={handleMapModeChange}
             groundAnchor={groundAnchor}
             onGhostEvent={handleGhostEvent}
+            pieMenuRequest={pieMenuRequest}
           />
         )}
       </div>
@@ -388,6 +392,7 @@ const App: React.FC = () => {
       <CommandPalette
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
+        onOpenPieMenu={target => setPieMenuRequest(previous => ({ id: (previous?.id || 0) + 1, target }))}
         onPan={handleManualPan}
         entities={entities}
         systems={systems}

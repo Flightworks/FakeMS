@@ -26,6 +26,10 @@ export interface Position {
   lon: number;
 }
 
+export type PieMenuTarget =
+  | { type: 'ENTITY'; entityId: string }
+  | { type: 'MAP'; position: Position };
+
 export interface Entity {
   id: string;
   type: EntityType;

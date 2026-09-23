@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode } from '../types';
-import { Search, ChevronRight, History, MoveRight, CornerDownLeft, Copy } from 'lucide-react';
+import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode, PieMenuTarget } from '../types';
+import { Search, ChevronRight, History, MoveRight, CornerDownLeft, Copy, CircleDashed } from 'lucide-react';
 import { getCommands, CommandOption, CommandContext } from '../utils/CommandRegistry';
 import { motion, AnimatePresence, PanInfo } from 'framer-motion';
 
@@ -18,6 +18,7 @@ interface CommandPaletteProps {
   openDocument: (filename: string) => void;
   ownshipNavMode: NavMode;
   setOwnshipNavMode: (mode: NavMode) => void;
+  onOpenPieMenu: (target: PieMenuTarget) => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -33,7 +34,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   origin,
   openDocument,
   ownshipNavMode,
-  setOwnshipNavMode
+  setOwnshipNavMode,
+  onOpenPieMenu
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -294,6 +296,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         </div>
                       )}
                     </div>
+                    {cmd.pieMenuTarget && (
+                      <button
+                        type="button"
+                        className="ml-2 flex shrink-0 items-center gap-1 rounded border border-emerald-500/50 bg-emerald-950/70 px-2 py-1.5 text-[10px] font-semibold tracking-wide text-emerald-300 hover:bg-emerald-800/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+                        aria-label={`Open pie menu for ${cmd.label}`}
+                        title="Open pie menu"
+                        onPointerDown={e => e.stopPropagation()}
+                        onClick={e => {
+                          e.stopPropagation();
+                          onOpenPieMenu(cmd.pieMenuTarget!);
+                          onClose();
+                        }}
+                      >
+                        <CircleDashed size={13} aria-hidden="true" />
+                        MENU
+                      </button>
+                    )}
                     {cmd.isHistory && (
                       <div
                         className="ml-2 text-slate-500 hover:text-emerald-400 cursor-pointer p-2 z-10 relative opacity-0 group-hover:opacity-100 transition-opacity"
