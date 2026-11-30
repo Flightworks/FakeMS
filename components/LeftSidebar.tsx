@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { QuickActionButton } from '@flightworks/sigma-ui';
 import { MapMode, SystemStatus, PrototypeSettings, Entity, StabMode } from '../types';
 import packageData from '../package.json';
 import changelogRaw from '../CHANGELOG.md?raw';
@@ -33,37 +34,6 @@ interface QakOption {
   description?: string;
   children?: QakOption[];
 }
-
-interface SidebarButtonProps {
-  label: string;
-  subLabel?: string;
-  icon?: any;
-  active?: boolean;
-  onClick: () => void;
-}
-
-const SidebarButton: React.FC<SidebarButtonProps> = ({
-  label,
-  subLabel,
-  icon: Icon,
-  active = false,
-  onClick
-}) => (
-  <button
-    onClick={onClick}
-    className={`
-      w-16 h-16 flex flex-col items-center justify-center rounded-md border-2 shadow-lg transition-all duration-100 active:scale-95 shrink-0 pointer-events-auto
-      ${active
-        ? 'bg-emerald-900 border-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]'
-        : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
-      }
-    `}
-  >
-    {Icon && <Icon size={24} className={`mb-0.5 ${active ? 'text-emerald-200' : 'text-slate-400'}`} />}
-    {label && <span className="text-[10px] font-bold uppercase leading-none">{label}</span>}
-    {subLabel && <span className={`text-[9px] font-bold uppercase leading-none mt-0.5 ${active ? 'text-emerald-300' : 'text-emerald-500'}`}>{subLabel}</span>}
-  </button>
-);
 
 const ParameterHelper: React.FC<{ activeCategory: QakOption | undefined }> = ({ activeCategory }) => {
   if (!activeCategory || !activeCategory.children) return null;
@@ -164,7 +134,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <>
       <div className="absolute z-30 left-2 flex flex-col gap-2 items-start pointer-events-none" style={{ top: 'calc(5rem + env(safe-area-inset-top))' }}>
         <div className="flex flex-row gap-2">
-          <SidebarButton label="" icon={isOpen ? X : Menu} onClick={onToggle} active={isOpen} />
+          <QuickActionButton label="" icon={isOpen ? X : Menu} onClick={onToggle} active={isOpen} />
           <button
             onClick={() => setMapMode(mapMode === MapMode.NORTH_UP ? MapMode.HEADING_UP : MapMode.NORTH_UP)}
             className={`
@@ -190,12 +160,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         <div className="relative flex flex-row items-start gap-2">
           <div className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
             {menuConfig.map(item => (
-              <SidebarButton key={item.id} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} onClick={() => handleCategoryClick(item)} />
+              <QuickActionButton key={item.id} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} onClick={() => handleCategoryClick(item)} />
             ))}
           </div>
           <div className={`absolute left-[calc(100%+0.5rem)] flex flex-col gap-2 p-1 bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-700/50 shadow-2xl transition-all duration-200 ease-out origin-left ${activeCategory && !activeCategory.action ? 'opacity-100 translate-x-0 scale-100' : 'opacity-0 -translate-x-4 scale-95 pointer-events-none'}`} style={{ top: `${currentTopRem}rem` }}>
             {(activeCategory?.children || menuConfig.find(c => c.id === activeCategoryId)?.children)?.map(sub => (
-              <SidebarButton key={sub.id} label={sub.label} subLabel={sub.subLabel} icon={sub.icon} active={sub.active} onClick={sub.action || (() => { })} />
+              <QuickActionButton key={sub.id} label={sub.label} subLabel={sub.subLabel} icon={sub.icon} active={sub.active} onClick={sub.action || (() => { })} />
             ))}
           </div>
         </div>

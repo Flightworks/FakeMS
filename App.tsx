@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useMapStabilization } from '@flightworks/sigma-map/stabilization';
 
 import { MapDisplay } from './components/MapDisplay';
 import { TopSystemBar } from './components/TopSystemBar';
@@ -7,9 +8,10 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { DocumentViewer } from './components/DocumentViewer';
 import { OwnshipPanel, TargetPanel } from './components/InfoPanels';
-import { Entity, EntityType, MapMode, SystemStatus, PrototypeSettings, StabMode, NavMode } from './types';
+import { Entity, EntityType, SystemStatus, PrototypeSettings, NavMode } from './types';
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
+import { useOmsWaypoints } from './utils/useOmsWaypoints';
 
 const DEFAULT_ORIGIN = { lat: 34.0522, lon: -118.2437 };
 
@@ -38,17 +40,10 @@ const App: React.FC = () => {
   const [ownship, setOwnship] = useState<Entity>(INITIAL_OWNSHIP);
 
   const [ownshipNavMode, setOwnshipNavMode] = useState<NavMode>(NavMode.REAL);
-  const [stabMode, setStabMode] = useState<StabMode>(StabMode.HELICO);
-  const [frozenHeading, setFrozenHeading] = useState<number | null>(null);
-  const [groundAnchor, setGroundAnchor] = useState<{ lat: number, lon: number } | null>(null);
-
   const { entities, setEntities } = useSimulation(INITIAL_ENTITIES, ownship, setOwnship, ownshipNavMode);
+  const omsWaypoints = useOmsWaypoints();
 
-  const [mapMode, setMapMode] = useState<MapMode>(MapMode.HEADING_UP);
-  const [mapModeBeforeGhost, setMapModeBeforeGhost] = useState<MapMode | null>(null);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [zoomLevel, setZoomLevel] = useState(0.05);
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
@@ -84,9 +79,10 @@ const App: React.FC = () => {
     setSystems(prev => ({ ...prev, [sys]: !prev[sys] }));
   };
 
-  const panAnimationRef = useRef<number | undefined>(undefined);
-  const lastPanActivityRef = useRef<number>(Date.now());
-  const headingUnfreezeRef = useRef<number | undefined>(undefined);
+  const {
+    mapMode, stabMode, frozenHeading, groundAnchor, zoomLevel, setZoomLevel, panOffset,
+    handleManualPan, handleSetStabMode, handleGhostEvent, handleMapModeChange, handleResetStab,
+  } = useMapStabilization(ownship, prototypeSettings);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -138,175 +134,6 @@ const App: React.FC = () => {
     }
   }, []);
 
-  const handleManualPan = React.useCallback((newOffset: { x: number, y: number }, newCenterLatLon?: { lat: number, lon: number }) => {
-    // console.log('App: handleManualPan', newOffset);
-    if (panAnimationRef.current) {
-      cancelAnimationFrame(panAnimationRef.current);
-      panAnimationRef.current = undefined;
-    }
-    setPanOffset(newOffset);
-    lastPanActivityRef.current = Date.now(); // Track activity for auto-recenter
-    // Note: groundAnchor remains fixed during manual panning to preserve the reference point.
-  }, []);
-
-  const handleSetStabMode = React.useCallback((mode: StabMode | ((prev: StabMode) => StabMode)) => {
-    setStabMode(prev => {
-      const next = typeof mode === 'function' ? mode(prev) : mode;
-      if (next === StabMode.GND && prev !== StabMode.GND) {
-        // Anchor the ground position to current ownship position
-        setGroundAnchor({ ...ownship.position });
-        
-        // Spec requirements:
-        // si appui sur STAB pour passer en GND (cas où H/C se trouve sur le TPP) {=> on veut passer en logique TAC} 
-        // => Le Nord passe en haut (rotation autour du centre écran)
-        setMapMode(MapMode.NORTH_UP);
-        setFrozenHeading(null);
-      }
-      if (next === StabMode.HELICO && prev === StabMode.GND) {
-        // Restore orientation if we had a saved one from ghosting
-        if (mapModeBeforeGhost) {
-          handleMapModeChange(mapModeBeforeGhost);
-          setMapModeBeforeGhost(null);
-        }
-      }
-      return next;
-    });
-  }, [ownship.position, ownship.heading, mapMode, prototypeSettings.stabFreezeHeadingDrop, mapModeBeforeGhost]);
-
-  const handleGhostEvent = React.useCallback((isGhost: boolean) => {
-    if (isGhost && stabMode === StabMode.HELICO) {
-      // Auto-switch to GND
-      setMapModeBeforeGhost(mapMode);
-      setStabMode(StabMode.GND);
-      setGroundAnchor({ ...ownship.position });
-      
-      // si on panne et que H/C se retrouve GHOST {=> TAC}, 
-      // alors la STAB passe automatiquement GND au dernier cap mémorisé (celui au moment du passage GHOST).
-      if (mapMode === MapMode.HEADING_UP) {
-        setFrozenHeading(ownship.heading || 0);
-      }
-    }
-  }, [stabMode, mapMode, ownship.position, ownship.heading]);
-
-  const handleMapModeChange = (newMode: MapMode | ((prev: MapMode) => MapMode)) => {
-    setMapMode(prev => {
-      const nextMode = typeof newMode === 'function' ? newMode(prev) : newMode;
-      if (nextMode !== prev) {
-        // Feature: Rotate panOffset to maintain helicopter screen position
-        // DEPRECATED: We now rely on MapDisplay's continuous stabilization logic (getEffectivePan)
-        // to handle the jump visually. This avoids double-compensation and timing issues.
-        
-        if (prototypeSettings.stabRecenterOnOrientSwitch && stabMode === StabMode.GND) {
-          handleResetStab();
-        } else if (nextMode === MapMode.HEADING_UP && stabMode === StabMode.GND && prototypeSettings.stabFreezeHeadingDrop) {
-          // Fix Issue 1: Always update or initialize frozenHeading when switching to HUP in GND mode.
-          // This ensures the map aligns with the current aircraft heading even if it was previously frozen at another angle.
-          setFrozenHeading(ownship.heading || 0);
-        }
-      }
-      return nextMode;
-    });
-  };
-
-  const centerOnOwnship = React.useCallback(() => {
-    // console.log('App: centerOnOwnship Triggered');
-    if (panAnimationRef.current) cancelAnimationFrame(panAnimationRef.current);
-    if (headingUnfreezeRef.current) cancelAnimationFrame(headingUnfreezeRef.current);
-
-    // If we are coming from GND stab, compute the current panOffset based on the fixed groundAnchor and current ownship
-    let start = { ...panOffset };
-    if (stabMode === StabMode.GND && groundAnchor) {
-      const dLat = groundAnchor.lat - ownship.position.lat;
-      const dLon = groundAnchor.lon - ownship.position.lon;
-      const panY = dLat * (Math.PI / 180) * 6378137;
-      const panX = dLon * (Math.PI / 180) * (6378137 * Math.cos(ownship.position.lat * Math.PI / 180));
-      start = { x: panX, y: panY };
-    }
-
-    const end = { x: 0, y: 0 };
-    const duration = prototypeSettings.stabSnapRecenter ? 0 : prototypeSettings.animationSpeed;
-
-    if (duration <= 0 || (Math.abs(start.x) < 0.1 && Math.abs(start.y) < 0.1)) {
-      setPanOffset(end);
-      setStabMode(StabMode.HELICO);
-      setFrozenHeading(null);
-      return;
-    }
-
-    // Immediately switch to HELICO so the animation runs relative to ownship
-    setStabMode(StabMode.HELICO);
-
-    // Restore orientation if we had a saved one from ghosting
-    if (mapModeBeforeGhost) {
-      handleMapModeChange(mapModeBeforeGhost);
-      setMapModeBeforeGhost(null);
-    }
-
-    const startTime = performance.now();
-
-    // 3B: Smooth heading unfreeze — animate frozenHeading -> null (live heading)
-    if (frozenHeading !== null && prototypeSettings.stabSmoothUnfreeze) {
-      const startFrozen = frozenHeading;
-      const targetHeading = ownship.heading || 0;
-      // shortest angular difference
-      let diff = ((targetHeading - startFrozen + 180) % 360 + 360) % 360 - 180;
-      const animateHeading = (time: number) => {
-        const elapsed = time - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-        const ease = 1 - Math.pow(1 - progress, 3);
-        if (progress < 1) {
-          setFrozenHeading(startFrozen + diff * ease);
-          headingUnfreezeRef.current = requestAnimationFrame(animateHeading);
-        } else {
-          setFrozenHeading(null);
-        }
-      };
-      headingUnfreezeRef.current = requestAnimationFrame(animateHeading);
-    } else {
-      setFrozenHeading(null);
-    }
-
-    const animate = (time: number) => {
-      const elapsed = time - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-
-      if (isNaN(progress)) {
-        setPanOffset(end);
-        return;
-      }
-
-      const ease = 1 - Math.pow(1 - progress, 3);
-      setPanOffset({
-        x: start.x + (end.x - start.x) * ease,
-        y: start.y + (end.y - start.y) * ease
-      });
-
-      if (progress < 1) {
-        panAnimationRef.current = requestAnimationFrame(animate);
-      }
-    };
-    panAnimationRef.current = requestAnimationFrame(animate);
-  }, [panOffset, prototypeSettings.animationSpeed, prototypeSettings.stabSnapRecenter, prototypeSettings.stabSmoothUnfreeze, stabMode, groundAnchor, frozenHeading, ownship.position.lat, ownship.position.lon, ownship.heading]);
-
-  // 3A: Auto-recenter timer — fires centerOnOwnship() after idle in GND mode
-  useEffect(() => {
-    if (prototypeSettings.stabAutoRecenterDelay <= 0) return;
-    const interval = setInterval(() => {
-      if (stabMode !== StabMode.GND) return;
-      const elapsed = Date.now() - lastPanActivityRef.current;
-      if (elapsed >= prototypeSettings.stabAutoRecenterDelay) {
-        centerOnOwnship();
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [prototypeSettings.stabAutoRecenterDelay, stabMode, centerOnOwnship]);
-
-  const handleResetStab = React.useCallback(() => {
-    setFrozenHeading(null);
-    handleSetStabMode(StabMode.HELICO);
-    centerOnOwnship(); // This now sets stabMode to HELICO and animates
-  }, [centerOnOwnship, handleSetStabMode]);
-
   const handleDropCommand = (e: React.DragEvent) => {
     try {
       const data = JSON.parse(e.dataTransfer.getData('application/json'));
@@ -354,18 +181,17 @@ const App: React.FC = () => {
         {origin && (
           <MapDisplay
             ownship={ownship} entities={entities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
+            omsWaypoints={omsWaypoints}
             onZoom={(val) => setZoomLevel(Math.min(Math.max(val, 0.0001), 5))}
             panOffset={panOffset} onPan={handleManualPan}
             selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId}
-            origin={origin} gestureSettings={prototypeSettings}
+            gestureSettings={prototypeSettings}
             setGestureSettings={setPrototypeSettings}
             onMapDrop={handleDropCommand}
             stabMode={stabMode}
             setStabMode={handleSetStabMode}
             frozenHeading={frozenHeading}
-            setFrozenHeading={setFrozenHeading}
             onResetStab={handleResetStab}
-            setMapMode={handleMapModeChange}
             groundAnchor={groundAnchor}
             onGhostEvent={handleGhostEvent}
           />
@@ -395,7 +221,6 @@ const App: React.FC = () => {
         mapMode={mapMode}
         setMapMode={handleMapModeChange}
         ownship={ownship}
-        origin={origin || DEFAULT_ORIGIN}
         openDocument={setOpenDoc}
         ownshipNavMode={ownshipNavMode}
         setOwnshipNavMode={setOwnshipNavMode}
