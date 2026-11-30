@@ -8,9 +8,15 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "node --test tests/browser/*.mjs"
   },
   "dependencies": {
+    "@flightworks/sigma-command": "file:vendor/sigma/flightworks-sigma-command-0.3.0.tgz",
+    "@flightworks/sigma-contracts": "file:vendor/sigma/flightworks-sigma-contracts-0.2.0.tgz",
+    "@flightworks/sigma-interop": "file:vendor/sigma/flightworks-sigma-interop-0.2.0.tgz",
+    "@flightworks/sigma-map": "file:vendor/sigma/flightworks-sigma-map-0.3.0.tgz",
+    "@flightworks/sigma-ui": "file:vendor/sigma/flightworks-sigma-ui-0.2.0.tgz",
     "@react-spring/web": "^10.0.3",
     "@types/leaflet": "^1.9.21",
     "@use-gesture/react": "^10.3.1",
@@ -18,7 +24,7 @@
     "fuse.js": "^7.1.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.556.0",
-    "mathjs": "^15.1.1",
+    "mathjs": "15.2.0",
     "npm": "^11.14.1",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
@@ -27,6 +33,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/typography": "^0.5.19",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -39,6 +46,7 @@
     "tailwindcss": "^3.4.19",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "ws": "8.18.3"
   }
 }

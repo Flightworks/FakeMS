@@ -61,3 +61,7 @@ This codebase supports working on multiple branches simultaneously via **Git Wor
 *   `components/`: Core HMI elements (Map, PieMenu, Sidebar, InfoPanels).
 *   `utils/CommandRegistry.ts`: Central registry for Smart Command Bar logic.
 *   `types.ts`: Shared interfaces for entity states and interface settings.
+
+## SIGMA SDK adoption
+
+FakeMS is the Bootstrap HMI reference. Preserve the existing layout, gestures, feedback, and observable behavior. Update reusable behavior in the versioned SIGMA packages, and keep FakeMS's layout, action catalogs, simulation and state here. Follow the shared HMI and applicable runtime contract rules before changing any integration. [SIGMA agent instructions](https://github.com/Flightworks/Sigma/blob/main/AGENTS.md) · [SDK adoption guide](docs/06-sigma-sdk.md)

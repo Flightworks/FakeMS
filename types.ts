@@ -1,12 +1,6 @@
-export enum MapMode {
-  NORTH_UP = 'NORTH_UP',
-  HEADING_UP = 'HEADING_UP',
-}
-
-export enum StabMode {
-  HELICO = 'HELICO',
-  GND = 'GND',
-}
+import { MapMode } from '@flightworks/sigma-map/stabilization';
+export { MapMode, StabMode } from '@flightworks/sigma-map/stabilization';
+export type { ScratchpadHistoryEntry as HistoryEntry } from '@flightworks/sigma-command/scratchpad-palette';
 
 export enum NavMode {
   REAL = 'REAL',
@@ -54,11 +48,6 @@ export interface SystemStatus {
   adsb: boolean;
   ais: boolean;
   eots: boolean; // Electro-Optical Targeting System
-}
-
-export interface HistoryEntry {
-  original: string;
-  timestamp: number;
 }
 
 export type OwnshipPanelPos = 'BL' | 'TL' | 'BR' | 'TR';

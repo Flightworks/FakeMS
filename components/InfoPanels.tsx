@@ -1,19 +1,11 @@
 
 import React from 'react';
+import { DataField } from '@flightworks/sigma-ui';
 import { Entity, PrototypeSettings } from '../types';
 import { Target, Navigation, Check } from 'lucide-react';
 import { distanceBetween, bearingBetween } from '../utils/geo';
 
-const DataField = ({ label, value, unit }: { label: string; value: string | number; unit?: string }) => (
-  <div className="flex flex-col">
-    <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider">{label}</span>
-    <span className="text-white font-mono text-base font-bold leading-tight">
-      {value}<span className="text-[10px] text-slate-400 ml-0.5 font-normal">{unit}</span>
-    </span>
-  </div>
-);
-
-const stopProp = (e: React.SyntheticEvent) => e.stopPropagation();
+const stopProp = (event: React.SyntheticEvent) => event.stopPropagation();
 
 export const OwnshipPanel = React.memo(({
   ownship,
