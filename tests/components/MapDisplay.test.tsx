@@ -35,6 +35,8 @@ vi.mock('lucide-react', () => ({
   Router: () => <div />,
   Lock: () => <div />,
   Anchor: () => <div />,
+  Move: () => <div />,
+  Pencil: () => <div />,
   Flag: () => <div />,
   Video: () => <div />,
   Wifi: () => <div />,
@@ -42,6 +44,7 @@ vi.mock('lucide-react', () => ({
   Thermometer: () => <div />,
   Activity: () => <div />,
   ArrowLeftRight: () => <div />,
+  ListFilter: () => <div />,
   CornerUpRight: () => <div />,
   Flame: () => <div />,
   TrendingUp: () => <div />
@@ -103,6 +106,12 @@ describe('MapDisplay Component', () => {
 
   const defaultProps = {
     entities: mockEntities,
+    waypoints: [],
+    onCreateWaypoint: vi.fn(),
+    onToggleSurfaceTracks: vi.fn(),
+    onPlaceSurfaceTracks: vi.fn(),
+    onInspectPosition: vi.fn(),
+    onWaypointAction: vi.fn(),
     ownship: mockOwnship,
     mapMode: MapMode.NORTH_UP,
     onSelectEntity: vi.fn(),

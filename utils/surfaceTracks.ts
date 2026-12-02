@@ -1,0 +1,122 @@
+import type { Map as LeafletMap } from 'leaflet';
+import { EntityType, type Entity, type Position } from '../types';
+import { mapPositionAtClientPoint } from './mapPosition';
+
+export type SurfaceClassification = 'neutral' | 'hostile' | 'suspect' | 'unknown';
+
+export interface SurfaceTrack extends Entity {
+  type: EntityType.SURFACE_TRACK;
+  trackNumber: number;
+  classification: SurfaceClassification;
+  heading: number;
+  speed: number;
+}
+
+export function isSurfaceTrack(entity: Entity): entity is SurfaceTrack {
+  return entity.type === EntityType.SURFACE_TRACK;
+}
+
+/**
+ * Screen-space speed vector. 1.5 CSS px per knot keeps a 28 kt vector at 42 px,
+ * inside a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px
+ * at 28 kt on the 96 px/in reference scale and clips that same view.
+ * Length is not a geographic prediction horizon.
+ */
+export const VECTOR_PIXELS_PER_KNOT = 1.5;
+
+/** Center-to-center gap that still fits track number and speed beside a 48 px marker. */
+export const FULL_LABEL_SEPARATION_PX = 88;
+/** Below this gap only the track number is kept. Closer than the number gap, the square stands alone. */
+export const NUMBER_LABEL_SEPARATION_PX = 52;
+
+export type AmplifierVisibility = 'full' | 'number' | 'symbol';
+
+export function amplifierVisibility(
+  index: number,
+  points: readonly { x: number; y: number }[],
+  selected = false,
+): AmplifierVisibility {
+  if (selected) return 'full';
+  const here = points[index];
+  if (!here) return 'full';
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let other = 0; other < points.length; other += 1) {
+    if (other === index) continue;
+    nearest = Math.min(nearest, Math.hypot(points[other].x - here.x, points[other].y - here.y));
+  }
+  if (nearest >= FULL_LABEL_SEPARATION_PX) return 'full';
+  if (nearest >= NUMBER_LABEL_SEPARATION_PX) return 'number';
+  return 'symbol';
+}
+
+// The display places these fictional contacts in the current view when AIS is enabled.
+export const SYNTHETIC_SURFACE_TRACKS: SurfaceTrack[] = [
+  { id: 'surface-201', type: EntityType.SURFACE_TRACK, label: 'SIM 201', trackNumber: 201, classification: 'neutral', position: { lat: 34.28, lon: -118.51 }, heading: 25, speed: 12 },
+  { id: 'surface-202', type: EntityType.SURFACE_TRACK, label: 'SIM 202', trackNumber: 202, classification: 'hostile', position: { lat: 34.28, lon: -117.98 }, heading: 105, speed: 20 },
+  { id: 'surface-203', type: EntityType.SURFACE_TRACK, label: 'SIM 203', trackNumber: 203, classification: 'suspect', position: { lat: 33.83, lon: -118.53 }, heading: 260, speed: 28 },
+  { id: 'surface-204', type: EntityType.SURFACE_TRACK, label: 'SIM 204', trackNumber: 204, classification: 'unknown', position: { lat: 33.83, lon: -117.97 }, heading: 0, speed: 0 },
+];
+
+const DENSE_CLASSES: SurfaceClassification[] = ['neutral', 'hostile', 'suspect', 'unknown'];
+
+/** Extra fictional contacts for the density check. The layout parks the last three in a tight cluster. */
+export const DENSE_SURFACE_TRACKS: SurfaceTrack[] = Array.from({ length: 8 }, (_, index) => {
+  const trackNumber = 301 + index;
+  const clustered = index >= 5;
+  return {
+    id: `surface-${trackNumber}`,
+    type: EntityType.SURFACE_TRACK,
+    label: `SIM ${trackNumber}`,
+    trackNumber,
+    classification: DENSE_CLASSES[index % DENSE_CLASSES.length],
+    position: { lat: 34.05, lon: -118.24 },
+    heading: (40 + index * 35) % 360,
+    speed: clustered ? 0 : 6 + index * 2,
+  };
+});
+
+/** Viewport offsets for the contacts enabled with AIS. Four contacts keep the corner layout. */
+export function surfaceScreenOffsets(width: number, height: number, count: number): { x: number; y: number }[] {
+  if (count <= 4) {
+    const column = Math.min(115, width * 0.24);
+    const row = Math.min(100, height * 0.16);
+    const corners: [number, number][] = [[-column, -row], [column, -row], [-column, row], [column, row]];
+    return corners.slice(0, count).map(([dx, dy]) => ({ x: width / 2 + dx, y: height / 2 + dy }));
+  }
+
+  const cluster = [
+    { x: width - 70, y: height - 80 },
+    { x: width - 44, y: height - 74 },
+    { x: width - 62, y: height - 50 },
+  ];
+  const gridCount = count - cluster.length;
+  const cols = width < 500 ? 3 : 5;
+  const rows = Math.ceil(gridCount / cols);
+  const gapX = Math.min(140, (width * 0.72) / Math.max(cols - 1, 1));
+  // Keep the grid in the upper half so it does not sit on the ownship at screen center.
+  const gapY = Math.min(96, (height * 0.34) / Math.max(rows - 1, 1));
+  const gridTop = Math.max(96, height * 0.16);
+  const grid: { x: number; y: number }[] = [];
+  for (let index = 0; index < gridCount; index += 1) {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const usedCols = Math.min(cols, gridCount - row * cols);
+    grid.push({
+      x: width / 2 + (col - (usedCols - 1) / 2) * gapX,
+      y: gridTop + row * gapY,
+    });
+  }
+  return [...grid, ...cluster];
+}
+
+export function surfaceTrackPositions(
+  map: LeafletMap,
+  viewport: DOMRect,
+  tracks: readonly { id: string }[] = SYNTHETIC_SURFACE_TRACKS,
+): ReadonlyMap<string, Position> {
+  const offsets = surfaceScreenOffsets(viewport.width, viewport.height, tracks.length);
+  return new Map(tracks.map(({ id }, index) => {
+    const { x, y } = offsets[index];
+    return [id, mapPositionAtClientPoint(map, viewport.left + x, viewport.top + y)];
+  }));
+}

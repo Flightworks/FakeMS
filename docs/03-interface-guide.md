@@ -15,20 +15,72 @@ The map is the heart of the application.
     *   **HELICO (Centered)**: The map is locked to your ownship. The ship stays in the center while the world moves underneath.
     *   **GND (Panned)**: The map is anchored to a point on the ground. This occurs automatically when you pan the map manually.
 *   **Symbology**:
-    *   **Blue Square (Viper 1-1)**: Your own ship (Ownship).
-    *   **Red Diamond (Hostile)**: Enemy targets or unknown surface/air contacts.
-    *   **Amber Circle (Waypoint)**: Waypoints, airports, or points of interest.
-*   **Velocity Leaders**: Lines protruding from icons indicate their current heading and speed (Speed Vectors).
+    *   **Cyan helicopter (Viper 1-1)** represents ownship.
+    *   **Red diamond** represents a legacy simulated target.
+    *   **Amber circle with `WP`** represents a local waypoint. A dashed cyan circle with `RX` represents a received waypoint. A white ring indicates selection.
+    *   **Small square** represents a simulated surface track. The labels show track number, classification code and speed in knots. A white frame indicates selection.
+
+### Static waypoints
+
+Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
+
+Tap a point to open its radial menu. Choose **INFO** for details or **VIEW → CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
+
+On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
+
+### Simulated surface tracks
+
+Open the left bar and select the **AIS** Quick Access Key to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?tracks=dense`.
+
+The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use **VIEW → VECTORS** on an empty spot, or the **HMI** Permanent Widget under **HUD → VEC**, to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
+
+When contacts sit close together, the speed text drops first, then the track number, so the squares stay readable. The contact you open with **INFO** keeps both labels. The letter beside the number (`N`, `H`, `S`, `U`) repeats the color for glare and for people who do not read the color. It is not a standard identity code.
+
+| Code | Display classification | Color |
+| --- | --- | --- |
+| `N` | Neutral | Green |
+| `H` | Hostile | Red |
+| `S` | Suspect | Orange |
+| `U` | Unknown | White |
+
+The codes and colors are experimental FakeMS display conventions. See the [SIGMA adoption notes](./06-sigma-sdk.md#waypoint-and-surface-track-hmi) for the scope and validation.
+
+### Where each action lives
+
+Two names used in this prototype:
+
+*   **Quick Access Keys** (QAK) are the buttons on the left bar. The code is `components/LeftSidebar.tsx`. The menu key and the compass are always visible. Opening the menu shows the group labeled Quick Access Keys: **STAB**, **VER**, **FIND** and **AIS**.
+*   A **Permanent Widget** (PW) is a button on the top bar. The code is `components/TopSystemBar.tsx`. The buttons are **NAV**, **STABLN** and **HMI**. The clock beside them is a readout, not a Permanent Widget.
+
+The pie menu is for the thing under your finger. The Scratchpad is the typed fallback for the same actions, not the only way to reach them. A second path is kept only when the hand is already somewhere else, or when the second step is the form or the confirmation. Delete is the only waypoint action that asks you to confirm. Setup that is not time-critical (gesture timing, glow, map dim) stays in the **HMI** Permanent Widget.
+
+Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. An older FakeMS note used 48×48 CSS px. Buttons now follow 44 CSS px. Text fields stay 48 CSS px tall because that is the Sigma field height, which is already above the floor. Quick Access Keys stay 64 CSS px and map markers stay 48 CSS px. Nothing already larger was shrunk.
+
+| Function | Primary path | Fallback |
+| --- | --- | --- |
+| Create a local waypoint on the map | Pie menu on an empty spot: **WPT → NEW** | Scratchpad `WPT <latitude>, <longitude> [name]` |
+| Rename or edit coordinates | Pie menu on the point: **WPT → EDIT** | **Edit** inside the inspector, once it is open |
+| Move a local waypoint | Pie menu: **WPT → MOVE**, then tap the map | **Move** inside the inspector, then the same tap. Escape or **Cancel move** leaves it where it was |
+| Delete a local waypoint | Pie menu: **WPT → DELETE**, then confirm | **Delete** inside the inspector, then confirm |
+| Read a received waypoint | Pie menu: **INFO** | The inspector is read-only. **WPT → NEW HERE** makes a separate local point |
+| Show or hide simulated tracks | Quick Access Key **AIS** | Pie menu **VIEW → SHOW AIS** / **HIDE AIS** while your hand is on the map. Scratchpad `AIS` |
+| Speed vectors | Pie menu **VIEW → VECTORS** | Permanent Widget **HMI → HUD → VEC** |
+| Ownship declutter | Pie menu **VIEW → DET** | Permanent Widget **HMI → HUD → DET**. Scratchpad `DET` |
+| North-up or heading-up | Compass on the left bar | Scratchpad `North Up` or `Heading Up` |
+| Ground or helicopter stabilization | Quick Access Key **STAB** | Permanent Widget **STABLN** for the finer options |
+| Center the map on a point | Pie menu **VIEW → CENTER** | Ownship menu **VIEW → CENTER** recenters on the helicopter |
+| Open the Scratchpad | Quick Access Key **FIND** | `Ctrl+K`, Space or `\` |
+| Version and changelog | Quick Access Key **VER** | Scratchpad `changelog` |
+| Simulated heading and speed | Permanent Widget **NAV** | No second path. This is the simulation toolbox |
+| Gesture timing, glow, dim, panel corner | Permanent Widget **HMI** | No pie copy. These are setup, not a time-critical action |
 
 ## 2. The Pie Menu (Radial Actions)
 
 The Pie Menu is a fast way to perform actions without looking for tiny buttons.
 
-*   **How to Activate**:
-    *   **Tap on an icon**: Opens a menu specific to that target (e.g., Navigate To, Engage).
-    *   **Long-press on the map**: Opens a general map menu (e.g., Drop Waypoint, Ruler Tool).
-*   **How to Select**: Slide your finger toward the action you want and release. You will feel a small vibration (on touch devices) when you highlight an item.
-*   **Safety (Ghost Buster)**: The menu uses advanced pointer filtering to prevent accidental "double-triggers" common on high-refresh-rate touch devices.
+Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO**, **WPT** and **VIEW** occupy the same sectors in every menu. **INFO** shows details, **WPT** groups waypoint actions, and **VIEW** groups map display actions. The available actions depend on what you pressed.
+
+Tap the sector you want, then tap its action if a second ring appears. You can also slide to an action and release.
 
 ## 3. Info Panels (HUD & Telemetry)
 
@@ -38,18 +90,24 @@ These panels show your current status (Heading, Height, Airspeed, Altitude).
 *   **Declutter (DET)**: Toggle the "DET" button in settings or use the `DET` command to hide or show detailed information, keeping only the most important numbers visible.
 *   **Dynamic Stacking**: When panels are moved to the same corner, they automatically stack to prevent overlap (e.g., Target Panel stacks below Ownship in the Bottom-Right).
 
-## 4. Top System Bar
+## 4. Top bar (Permanent Widgets)
 
-Located at the top of the screen, this shows:
-*   **Zulu Time**: Universal coordinated time used in aviation.
-*   **System Health**: Quick status indicators for Radar (RDR), Electronic Warfare (EWS), and Sensors (EOS). Indicators glow when active.
+The buttons on the top bar are the Permanent Widgets. They stay available without opening the pie menu.
 
-## 5. Left Sidebar (Quick Access)
+*   **NAV** opens the simulation toolbox (real position or simulated heading and speed).
+*   **STABLN** opens the finer stabilization options. The everyday ground/helicopter switch stays on the **STAB** Quick Access Key.
+*   **HMI** opens display and gesture setup. Speed vectors and ownship declutter are also on the empty-map pie menu, so those two are not buried in this panel.
+*   **Zulu time** is the clock beside the buttons. It is not a Permanent Widget.
 
-The sidebar on the left allows you to quickly:
-*   Toggle stabilization modes.
-*   Access HUD settings.
-*   Calibrate touch gestures.
+Each choice in an open panel is a 44 CSS px target and shows its meaning on the button. You do not need a hover to read it.
+
+## 5. Left bar (Quick Access Keys)
+
+`components/LeftSidebar.tsx` is the left bar.
+
+*   The menu key opens the Quick Access Keys: **STAB**, **VER**, **FIND** and **AIS**.
+*   The compass beside the menu key switches North-up and Heading-up. It is always visible.
+*   **FIND** opens the Scratchpad. **VER** opens the changelog. **AIS** shows the fictional surface tracks.
 
 ## 6. Smart Command Bar (Command Palette)
 

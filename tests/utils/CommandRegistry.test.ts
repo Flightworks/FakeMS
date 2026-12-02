@@ -75,6 +75,16 @@ describe('CommandRegistry', () => {
       expect(projCmd?.label).toContain('PROJ: TARGET1');
     });
 
+    it('should toggle declutter from the scratchpad when the callback is available', () => {
+      const toggleDeclutter = vi.fn();
+      const commands = getCommands('det', { ...mockContext, toggleDeclutter, ownshipShowDetails: true });
+      const declutter = commands.find(c => c.id === 'declutter');
+      expect(declutter?.label).toBe('DET');
+      expect(declutter?.subLabel).toBe('FULL');
+      declutter?.action();
+      expect(toggleDeclutter).toHaveBeenCalledOnce();
+    });
+
     it('should find system commands', () => {
       const commands = getCommands('radar', mockContext);
       const radarCmd = commands.find(c => c.id === 'sys-radar');

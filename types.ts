@@ -10,6 +10,7 @@ export enum NavMode {
 export enum EntityType {
   OWNSHIP = 'OWNSHIP',
   WAYPOINT = 'WAYPOINT',
+  SURFACE_TRACK = 'SURFACE_TRACK',
   ENEMY = 'ENEMY',
   FRIENDLY = 'FRIENDLY',
   AIRPORT = 'AIRPORT'

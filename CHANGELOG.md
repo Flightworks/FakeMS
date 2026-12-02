@@ -2,11 +2,22 @@
  
  All notable changes to this project will be documented in this file.
  
-+## [1.3.6] - 2026-05-10
-+### Added
-+- **Visual Recenter Logic**: Re-implemented the map recenter button using a robust screen-pixel deviation check. The button now correctly appears whenever the ownship is visually off-center, covering zoom, touch, and programmatic shifts.
-+- **Immediate Map Loading**: Initial simulation origin is now set immediately on mount, preventing "black map" issues when geolocation is slow or blocked.
-+
+## [1.4.2] - 2026-12-02
+### Added
+- **Local waypoints**: Create a point from the map pie menu or by typing `WPT` in the Scratchpad. You can rename it, edit its coordinates, move it, and delete it after a confirmation. A local point keeps its identity and is saved in this browser. A received point stays read-only.
+- **Simulated surface tracks**: The **AIS** Quick Access Key shows fictional contacts. Each one is a small square: neutral green, hostile red, suspect orange, unknown white. The label shows the track number and the speed in knots, plus a short speed vector. The vector is 1.5 screen pixels per knot so a 28 knot contact stays on a phone map.
+- **Denser traffic**: When contacts overlap, the speed text drops away, then the track number. The contact you inspect keeps both labels. This is fictional display data, not a military symbology standard.
+- **SIGMA SDK**: The stabilized map, pie menu, Quick Access Keys and Scratchpad now come from the shared SDK. FakeMS still owns the layout, the symbols and the mission data.
+
+### Changed
+- **Where actions live**: Time-critical actions are on the pie menu, the left-bar Quick Access Keys, or a top-bar Permanent Widget (**NAV**, **STABLN**, **HMI**). The Scratchpad remains the typed fallback.
+- **Touch targets**: Controls you must tap are at least 44 CSS pixels, matching the Sigma HMI guide. Text fields stay 48 CSS pixels tall. Open panels show their explanation on the button, without a hover.
+
+## [1.3.6] - 2026-05-10
+### Added
+- **Visual Recenter Logic**: Re-implemented the map recenter button using a robust screen-pixel deviation check. The button now correctly appears whenever the ownship is visually off-center, covering zoom, touch, and programmatic shifts.
+- **Immediate Map Loading**: Initial simulation origin is now set immediately on mount, preventing "black map" issues when geolocation is slow or blocked.
+
  ## [1.3.5] - 2026-04-15
  ### Changed
  - **UI Refinement**: Removed background gradients and shadows from the top system bar and map for a cleaner, "floating" HMI interface.

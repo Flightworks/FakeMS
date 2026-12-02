@@ -1,11 +1,20 @@
 
 import React from 'react';
 import { DataField } from '@flightworks/sigma-ui';
-import { Entity, PrototypeSettings } from '../types';
+import { Entity, Position, PrototypeSettings } from '../types';
 import { Target, Navigation, Check } from 'lucide-react';
 import { distanceBetween, bearingBetween } from '../utils/geo';
 
 const stopProp = (event: React.SyntheticEvent) => event.stopPropagation();
+
+export function PositionFields({ position }: { position: Position }) {
+  return (
+    <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
+      <div><dt className="text-slate-300">Latitude</dt><dd className="font-mono">{position.lat.toFixed(5)}°</dd></div>
+      <div><dt className="text-slate-300">Longitude</dt><dd className="font-mono">{position.lon.toFixed(5)}°</dd></div>
+    </dl>
+  );
+}
 
 export const OwnshipPanel = React.memo(({
   ownship,

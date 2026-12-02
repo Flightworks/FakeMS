@@ -4,7 +4,7 @@ import { MapMode, SystemStatus, PrototypeSettings, Entity, StabMode } from '../t
 import packageData from '../package.json';
 import changelogRaw from '../CHANGELOG.md?raw';
 import {
-  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair
+  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair, Anchor
 } from 'lucide-react';
 
 interface LeftSidebarProps {
@@ -112,6 +112,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: Search,
       action: onOpenCommandPalette,
       active: activeCategoryId === 'search'
+    },
+    {
+      id: 'ais',
+      label: 'AIS',
+      subLabel: systems.ais ? 'ON' : 'OFF',
+      icon: Anchor,
+      action: () => toggleSystem('ais'),
+      active: systems.ais
     }
   ];
 
@@ -158,7 +166,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
         </div>
         <div className="relative flex flex-row items-start gap-2">
-          <div className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
+          <div role="group" aria-label="Quick Access Keys" aria-hidden={!isOpen} inert={!isOpen} className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
             {menuConfig.map(item => (
               <QuickActionButton key={item.id} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} onClick={() => handleCategoryClick(item)} />
             ))}
@@ -186,8 +194,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 <h2 className="text-emerald-400 font-bold uppercase tracking-widest text-sm">Changelog</h2>
               </div>
               <button
+                type="button"
+                aria-label="Close changelog"
                 onClick={() => setShowChangelog(false)}
-                className="text-slate-400 hover:text-white transition-colors"
+                className="flex min-h-11 min-w-11 items-center justify-center text-slate-400 hover:text-white transition-colors"
               >
                 <X size={20} />
               </button>

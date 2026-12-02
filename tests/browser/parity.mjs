@@ -61,7 +61,11 @@ async function desktopJourney(browser, url) {
     await toolbarToggle.click();
     const stab = page.locator('button').filter({ hasText: 'STAB' }).filter({ hasNotText: 'STABLN' });
     await expect(stab).toHaveText(/H\/C/);
-    await stab.click({ trial: true });
+    await stab.hover();
+    await stab.evaluate(async element => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      await Promise.all(element.getAnimations().map(animation => animation.finished));
+    });
     const stabilizationControl = await presentation(stab);
     await stab.click();
     await expect(stab).toHaveText(/GND/);
