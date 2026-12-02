@@ -10,10 +10,10 @@ import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type Stabil
 import type { DisplayWaypoint, WaypointAction } from '../utils/waypoints';
 import { EARTH_RADIUS } from '../utils/geo';
 import { mapPositionAtClientPoint } from '../utils/mapPosition';
-import { isSurfaceTrack, surfaceTrackPositions, type SurfaceTrack } from '../utils/surfaceTracks';
+import { amplifierVisibility, isSurfaceTrack, surfaceTrackPositions, type AmplifierVisibility, type SurfaceTrack } from '../utils/surfaceTracks';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
 import {
-  Anchor, ArrowLeftRight, Crosshair, Eye, Info, MapPin, Move, Pencil, Trash2
+  Anchor, ArrowLeftRight, Crosshair, Eye, Info, ListFilter, MapPin, Move, Pencil, Trash2
 } from 'lucide-react';
 
 // Fix Leaflet's default icon path issues
@@ -109,11 +109,28 @@ function WaypointMarker({ waypoint, rotation, selected, events }: SymbolMarkerPr
   return <Marker position={position} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
-function SurfaceTrackMarker({ track, rotation, selected, events, showVector }: SymbolMarkerProps & { track: SurfaceTrack; showVector: boolean }) {
+function surfaceAmplifierModes(entities: readonly Entity[], enabled: boolean, map: L.Map | null, selectedId: string | null) {
+  const tracks = enabled ? entities.filter(isSurfaceTrack) : [];
+  const points = tracks.map(track => {
+    if (!map) return { x: Number.NaN, y: Number.NaN };
+    const point = map.latLngToContainerPoint([track.position.lat, track.position.lon]);
+    return { x: point.x, y: point.y };
+  });
+  return new Map(tracks.map((track, index) => [
+    track.id,
+    Number.isNaN(points[index].x) ? 'full' as const : amplifierVisibility(index, points, track.id === selectedId),
+  ]));
+}
+
+function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amplifiers }: SymbolMarkerProps & {
+  track: SurfaceTrack;
+  showVector: boolean;
+  amplifiers: AmplifierVisibility;
+}) {
   const { id, classification, trackNumber, heading, speed } = track;
   const icon = useMemo(() => createStabilizedMarkerIcon(id, '', (
-    <SurfaceTrackSymbol {...{ classification, trackNumber, heading, speed, rotation, selected, showVector }} />
-  ), rotation), [id, classification, trackNumber, heading, speed, rotation, selected, showVector]);
+    <SurfaceTrackSymbol {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers }} />
+  ), rotation), [id, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
@@ -124,6 +141,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 }) => {
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const entitiesRef = useRef(entities);
+  entitiesRef.current = entities;
   const releasePoint = useRef<{ x: number; y: number } | null>(null);
   const multiTouch = useRef(false);
   const positionAt = (x: number, y: number) => mapRef.current ? mapPositionAtClientPoint(mapRef.current, x, y) : undefined;
@@ -131,8 +150,10 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   useEffect(() => {
     // A GPS fix can arrive after the user has already enabled the demo layer.
+    // Read the latest entities from a ref so a later simulation tick does not pin the contacts in place.
     if (systems.ais && hasSurfaceTracks && mapRef.current && viewportRef.current) {
-      onPlaceSurfaceTracks(surfaceTrackPositions(mapRef.current, viewportRef.current.getBoundingClientRect()));
+      const tracks = entitiesRef.current.filter(isSurfaceTrack);
+      onPlaceSurfaceTracks(surfaceTrackPositions(mapRef.current, viewportRef.current.getBoundingClientRect(), tracks));
     }
   }, [systems.ais, hasSurfaceTracks, origin, onPlaceSurfaceTracks]);
 
@@ -189,6 +210,10 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
       },
+      {
+        label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
+        action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
+      },
     ];
 
     // The order fixes the angle of each category in all contexts.
@@ -244,7 +269,9 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         gestureSettings={gestureSettings}
         onSelectEntity={handleMapSelection}
         layers={<TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />}
-        renderMarkers={(rotation, markerEvents) => (
+        renderMarkers={(rotation, markerEvents) => {
+          const amplifiers = surfaceAmplifierModes(entities, systems.ais, mapRef.current, selectedEntityId);
+          return (
           <>
             <MapReference mapRef={mapRef} />
             <Marker
@@ -261,6 +288,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
               .map(entity => isSurfaceTrack(entity) ? (
                 <SurfaceTrackMarker key={entity.id} track={entity} rotation={rotation}
                   selected={selectedEntityId === entity.id} showVector={gestureSettings.showSpeedVectors}
+                  amplifiers={amplifiers.get(entity.id) ?? 'full'}
                   events={inspectionEvents(entity.id, markerEvents)} />
               ) : (
                 <Marker
@@ -275,7 +303,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
                 events={inspectionEvents(waypoint.id, markerEvents)} />
             ))}
           </>
-        )}
+          );
+        }}
         renderContextMenu={renderContextMenu}
       />
     </div>

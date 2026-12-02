@@ -30,7 +30,7 @@
 Built on Leaflet and customized for mission-aware navigation:
 - **Stabilization Modes**: Seamlessly toggle between `NORTH-UP` and `HEADING-UP` (Map-Centric vs. Ego-Centric).
 - **WGS84 Precision**: All distance and bearing calculations use high-fidelity geodesic and spherical math.
-- **Tactical Symbology**: Custom MIL-STD-style icons for Ownship, Hostiles, and Waypoints with velocity leaders.
+- **Tactical Symbology**: Fictional icons for ownship, hostiles, waypoints and surface tracks. These are display experiments, not a military symbology standard.
 - **Gesture Control**: Precision panning and zooming with support for pinch-to-zoom and long-press interaction.
 
 ### 🔘 Radial Interaction (Pie Menu)

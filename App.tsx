@@ -15,7 +15,7 @@ import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
 import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
-import { isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
+import { DENSE_SURFACE_TRACKS, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 
 const DEFAULT_ORIGIN = { lat: 34.0522, lon: -118.2437 };
 
@@ -38,6 +38,11 @@ const INITIAL_ENTITIES: Entity[] = [
   ...SYNTHETIC_SURFACE_TRACKS,
 ];
 
+function initialEntities(): Entity[] {
+  const dense = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks') === 'dense';
+  return dense ? [...INITIAL_ENTITIES, ...DENSE_SURFACE_TRACKS] : INITIAL_ENTITIES;
+}
+
 type MapInspection = { id: string; action: WaypointAction } | { position: Position };
 
 const App: React.FC = () => {
@@ -45,7 +50,7 @@ const App: React.FC = () => {
   const [ownship, setOwnship] = useState<Entity>(INITIAL_OWNSHIP);
 
   const [ownshipNavMode, setOwnshipNavMode] = useState<NavMode>(NavMode.REAL);
-  const { entities, setEntities } = useSimulation(INITIAL_ENTITIES, ownship, setOwnship, ownshipNavMode);
+  const { entities, setEntities } = useSimulation(initialEntities(), ownship, setOwnship, ownshipNavMode);
   const omsWaypoints = useOmsWaypoints();
   const [localWaypoints, setLocalWaypoints] = useLocalWaypoints();
   const waypoints = useMemo<DisplayWaypoint[]>(() => [
@@ -111,6 +116,10 @@ const App: React.FC = () => {
       return position && isSurfaceTrack(entity) ? { ...entity, position } : entity;
     }));
   }, [setEntities]);
+
+  const toggleDeclutter = useCallback(() => {
+    setPrototypeSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails }));
+  }, []);
 
   const createWaypoint = useCallback((position: Position, label?: string) => {
     const suffix = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -206,6 +215,8 @@ const App: React.FC = () => {
           },
           openDocument: setOpenDoc,
           createWaypoint,
+          toggleDeclutter,
+          ownshipShowDetails: prototypeSettings.ownshipShowDetails,
           ownshipNavMode,
           toggleNavMode: () => setOwnshipNavMode(prev => prev === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
         };
@@ -283,6 +294,8 @@ const App: React.FC = () => {
         setMapMode={handleMapModeChange}
         ownship={ownship}
         createWaypoint={createWaypoint}
+        toggleDeclutter={toggleDeclutter}
+        ownshipShowDetails={prototypeSettings.ownshipShowDetails}
         openDocument={setOpenDoc}
         ownshipNavMode={ownshipNavMode}
         setOwnshipNavMode={setOwnshipNavMode}

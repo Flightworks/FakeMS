@@ -1,6 +1,8 @@
-name: Deploy FakeMS issue 24 preview
+name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,55 +12,31 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/preview/issue-24'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out preview
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          path: preview
-      - name: Check out production
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: production
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: |
-            preview/package-lock.json
-            production/package-lock.json
-      - name: Build production
-        working-directory: production
-        run: |
-          npm ci
-          npm run build
-      - name: Build preview
-        working-directory: preview
-        run: |
-          npm ci
-          sed -i '/^<script>$/,/^<\/script>$/d; /rel="manifest"/d' index.html
-          npm run build -- --base /FakeMS/issue-24/
-          rm dist/sw.js dist/manifest.json
-          mv dist ../production/dist/issue-24
-      - name: Verify Pages content
-        run: |
-          test -f production/dist/index.html
-          test -f production/dist/issue-24/index.html
-          grep -F '/FakeMS/issue-24/assets/' production/dist/issue-24/index.html
-          test "$(git -C production rev-parse HEAD)" = "$(git -C production ls-remote origin refs/heads/main | cut -f1)"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: production/dist
+          path: ./dist
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -23,7 +23,7 @@ after(async () => {
   await server?.close();
 });
 
-async function openPage(t, viewport, { hasTouch = false, controlTime = false, geolocation = center, delayGeolocation = false } = {}) {
+async function openPage(t, viewport, { hasTouch = false, controlTime = false, geolocation = center, delayGeolocation = false, search = '' } = {}) {
   const context = await browser.newContext({ viewport, hasTouch, geolocation,
     permissions: ['geolocation'], serviceWorkers: 'block' });
   t.after(() => context.close());
@@ -38,7 +38,7 @@ async function openPage(t, viewport, { hasTouch = false, controlTime = false, ge
     });
   }
   if (controlTime) await page.clock.install();
-  await page.goto(`${origin}/FakeMS/`);
+  await page.goto(`${origin}/FakeMS/${search}`);
   await expect(page.locator('.leaflet-container')).toBeVisible();
   return page;
 }
@@ -109,6 +109,9 @@ async function markerAt(marker, point) {
 
 test('desktop waypoint lifecycle keeps identity, validates coordinates and persists local changes', async t => {
   const page = await openPage(t, { width: 1280, height: 800 });
+  const nav = page.getByRole('group', { name: 'Permanent Widgets' }).getByRole('button', { name: /NAV/ });
+  const navBox = await nav.boundingBox();
+  assert.ok(navBox.width >= 44 && navBox.height >= 44, 'Permanent Widget buttons use the 44 CSS px floor');
   const creationPoint = { x: 620, y: 565 };
   const choose = await mapMenu(page, creationPoint, (x, y) => page.mouse.click(x, y));
   const mapSectorOffsets = await sectorOffsets(page.getByRole('group', { name: 'MAP ACTION' }));
@@ -264,9 +267,12 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
         await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
         const toggle = qakToggle(page);
         await toggle.tap();
-        const qak = page.getByRole('group', { name: 'QAK' });
+        const qak = page.getByRole('group', { name: 'Quick Access Keys' });
         await qak.getByRole('button', { name: 'AIS OFF' }).tap();
-        await expect(qak.getByRole('button', { name: 'AIS ON' })).toBeVisible();
+        const aisOn = qak.getByRole('button', { name: 'AIS ON' });
+        await expect(aisOn).toBeVisible();
+        const aisBox = await aisOn.boundingBox();
+        assert.ok(aisBox.width >= 44 && aisBox.height >= 44, 'Quick Access Keys use the 44 CSS px floor');
         if (captureDirectory && width === 390) {
           await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(4);
           await page.screenshot({ path: join(captureDirectory, 'ais-qak-phone.png') });
@@ -346,7 +352,7 @@ test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them 
   });
   await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
   await qakToggle(page).click();
-  const qak = page.getByRole('group', { name: 'QAK' });
+  const qak = page.getByRole('group', { name: 'Quick Access Keys' });
   const off = qak.getByRole('button', { name: 'AIS OFF' });
   const on = qak.getByRole('button', { name: 'AIS ON' });
   const trackIds = ['surface-201', 'surface-202', 'surface-203', 'surface-204'];
@@ -372,4 +378,38 @@ test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them 
   await on.click();
   await expect(off).toBeVisible();
   await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
+});
+
+test('a denser synthetic set hides overlapping amplifiers and keeps the selected contact readable', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?tracks=dense' });
+  await runCommand(page, 'AIS', 'AIS', 'OFF');
+  const tracks = page.locator('[data-entity-id^="surface-"]');
+  await expect(tracks).toHaveCount(12);
+  const labels = [];
+  for (const id of ['surface-201', 'surface-306', 'surface-308']) {
+    const marker = mapMarker(page, id);
+    await expect(marker.locator('rect').first()).toBeVisible();
+    const speed = marker.getByText(/kt$/, { exact: false });
+    if (id === 'surface-201') await expect(speed).toBeVisible();
+    if (id === 'surface-308') await expect(speed).toHaveCount(0);
+  }
+  const texts = page.locator('[data-entity-id^="surface-"] text');
+  const count = await texts.count();
+  for (let index = 0; index < count; index += 1) {
+    const box = await texts.nth(index).boundingBox();
+    if (box) labels.push(box);
+  }
+  for (const [index, first] of labels.entries()) {
+    for (const second of labels.slice(index + 1)) {
+      const overlap = first.x < second.x + second.width && second.x < first.x + first.width
+        && first.y < second.y + second.height && second.y < first.y + first.height;
+      assert.ok(!overlap, 'dense surface labels overlap');
+    }
+  }
+  if (captureDirectory) await page.screenshot({ path: join(captureDirectory, 'surface-dense-1024.png') });
+  const clustered = mapMarker(page, 'surface-308');
+  await clustered.click();
+  await menuChooser(page.getByRole('group', { name: 'SIM 308' }), (x, y) => page.mouse.click(x, y))('INFO');
+  await expect(clustered.getByText('0 kt', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Surface track 308' })).toContainText('Simulated');
 });

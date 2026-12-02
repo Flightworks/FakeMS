@@ -57,7 +57,7 @@ When a coordinate is recognized, you get three instant actions:
 
 Enter `WPT <latitude>, <longitude> [name]`, for example `WPT 34.045, -118.230 Fictional Point`. Use signed decimal degrees with a comma between latitude and longitude. Latitude is limited to ±90° and longitude to ±180°. The optional name can contain spaces and has a 40-character limit.
 
-Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. Tap a local point to access **WPT → EDIT**, **MOVE** or **DELETE** in its radial menu.
+Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. The same point can be created from the map pie menu without typing. Tap a local point to access **WPT → EDIT**, **MOVE** or **DELETE**. `DET` switches the ownship panel between full telemetry and the short view. The pie menu and the **HMI** Permanent Widget change the same setting.
 
 ---
 
@@ -97,6 +97,7 @@ Toggle your vehicle's sensors and map orientations instantly without hunting for
 | **Radar** | `RADAR` | `rdr`, `radar`, `sensor` |
 | **ADS-B** | `ADSB` | `adsb`, `transponder`, `ident` |
 | **AIS (simulated surface tracks)** | `AIS` | `ais`, `ship`, `marine`, `surface` |
+| **Ownship declutter** | `DET` | `det`, `declutter`, `details` |
 | **Visual/Camera** | `EOTS` | `eots`, `camera`, `visual` |
 | **Map Mode** | `North Up` | `north`, `nup` |
 | **Map Mode** | `Heading Up` | `heading`, `hup` |

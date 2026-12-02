@@ -44,6 +44,7 @@ vi.mock('lucide-react', () => ({
   Thermometer: () => <div />,
   Activity: () => <div />,
   ArrowLeftRight: () => <div />,
+  ListFilter: () => <div />,
   CornerUpRight: () => <div />,
   Flame: () => <div />,
   TrendingUp: () => <div />

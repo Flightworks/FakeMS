@@ -1,4 +1,4 @@
-import type { SurfaceClassification, SurfaceTrack } from '../utils/surfaceTracks';
+import { VECTOR_PIXELS_PER_KNOT, type AmplifierVisibility, type SurfaceClassification, type SurfaceTrack } from '../utils/surfaceTracks';
 
 const appearance: Record<SurfaceClassification, { color: string; code: string }> = {
   neutral: { color: '#4ade80', code: 'N' },
@@ -7,7 +7,6 @@ const appearance: Record<SurfaceClassification, { color: string; code: string }>
   unknown: { color: '#ffffff', code: 'U' },
 };
 
-const VECTOR_PIXELS_PER_KNOT = 1.5;
 const CENTER = 24;
 const HALF_SQUARE = 6;
 
@@ -16,10 +15,11 @@ function ScreenVector({ x, y, angle, length }: { x: number; y: number; angle: nu
     stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />;
 }
 
-export function SurfaceTrackSymbol({ classification, trackNumber, heading, speed, rotation, selected, showVector }: Pick<SurfaceTrack, 'classification' | 'trackNumber' | 'heading' | 'speed'> & {
+export function SurfaceTrackSymbol({ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers = 'full' }: Pick<SurfaceTrack, 'classification' | 'trackNumber' | 'heading' | 'speed'> & {
   rotation: number;
   selected: boolean;
   showVector: boolean;
+  amplifiers?: AmplifierVisibility;
 }) {
   const { color, code } = appearance[classification];
   const angle = (heading + rotation) * Math.PI / 180;
@@ -32,10 +32,12 @@ export function SurfaceTrackSymbol({ classification, trackNumber, heading, speed
         angle={angle} length={speed * VECTOR_PIXELS_PER_KNOT} />}
       <rect x="18" y="18" width="12" height="12" fill="#020617" stroke="currentColor" strokeWidth="2" />
       {selected && <rect x="14" y="14" width="20" height="20" fill="none" stroke="white" strokeWidth="1.5" />}
-      <g className="font-mono font-bold" fontSize="10" fill="white" stroke="#020617" strokeWidth="2.5" paintOrder="stroke">
-        <text x="35" y="15">{trackNumber} {code}</text>
-        <text x="35" y="42">{speed} kt</text>
-      </g>
+      {amplifiers !== 'symbol' && (
+        <g className="font-mono font-bold" fontSize="10" fill="white" stroke="#020617" strokeWidth="2.5" paintOrder="stroke">
+          <text x="35" y="15">{trackNumber} {code}</text>
+          {amplifiers === 'full' && <text x="35" y="42">{speed} kt</text>}
+        </g>
+      )}
     </svg>
   );
 }

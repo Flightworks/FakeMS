@@ -27,6 +27,8 @@ export interface CommandContext {
     history: HistoryEntry[]; // Added History to Context
     openDocument: (filename: string) => void;
     createWaypoint?: (position: Position, label?: string) => void;
+    toggleDeclutter?: () => void;
+    ownshipShowDetails?: boolean;
     ownshipNavMode: NavMode;
     toggleNavMode: () => void;
 }
@@ -360,6 +362,19 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
         keywords: ['heading', 'hup', 'map'],
         historyValue: 'Heading Up'
     });
+
+    if (context.toggleDeclutter) {
+        const showDetails = context.ownshipShowDetails !== false;
+        systemCommands.push({
+            id: 'declutter',
+            label: 'DET',
+            subLabel: showDetails ? 'FULL' : 'MIN',
+            icon: Eye,
+            action: () => context.toggleDeclutter?.(),
+            keywords: ['det', 'declutter', 'details', 'hud'],
+            historyValue: 'DET'
+        });
+    }
 
     // 3. Fuzzy Search
     if (q.length > 0) {

@@ -1,10 +1,7 @@
 import React from 'react';
 
-// APP-6 Simplified Symbology
-// Frame based identification:
-// Friendly: Rectangle (Blue/Cyan)
-// Hostile: Diamond (Red)
-// Control Measure: Circle/Point (Yellow/Amber)
+// Fictional map frames for this prototype.
+// These shapes are not a military symbology standard and not an OMS/UCI classification.
 
 export const HelicopterSymbol = ({ color = "text-cyan-400" }: { color?: string }) => (
   <svg viewBox="0 0 100 100" className={`w-full h-full ${color} fill-none stroke-current drop-shadow-lg overflow-visible`}>
