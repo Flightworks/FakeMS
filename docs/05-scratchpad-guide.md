@@ -53,6 +53,12 @@ When a coordinate is recognized, you get three instant actions:
 
 *(Typing incomplete coordinates like `N45` or `N4530E` will show helpful format hints!)*
 
+### Create a local waypoint
+
+Enter `WPT <latitude>, <longitude> [name]`, for example `WPT 34.045, -118.230 Fictional Point`. Use signed decimal degrees with a comma between latitude and longitude. Latitude is limited to ±90° and longitude to ±180°. The optional name can contain spaces and has a 40-character limit.
+
+Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. The waypoint details provide editing, moving and deletion for local points.
+
 ---
 
 ## 🎯 Tactical Tools
@@ -90,7 +96,7 @@ Toggle your vehicle's sensors and map orientations instantly without hunting for
 | :--- | :--- | :--- |
 | **Radar** | `RADAR` | `rdr`, `radar`, `sensor` |
 | **ADS-B** | `ADSB` | `adsb`, `transponder`, `ident` |
-| **AIS** | `AIS` | `ais`, `ship`, `marine` |
+| **AIS (simulated surface tracks)** | `AIS` | `ais`, `ship`, `marine`, `surface` |
 | **Visual/Camera** | `EOTS` | `eots`, `camera`, `visual` |
 | **Map Mode** | `North Up` | `north`, `nup` |
 | **Map Mode** | `Heading Up` | `heading`, `hup` |

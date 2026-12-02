@@ -1,8 +1,9 @@
-import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode } from '../types';
+import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode, Position } from '../types';
 import { Zap, Radio, Anchor, Eye, Navigation, Compass, Target, Calculator, MapPin, Crosshair, History, FileText, Copy } from 'lucide-react';
 import { create, all } from 'mathjs';
 import Fuse from 'fuse.js';
 import { getDestinationPoint } from './geo';
+import { MAX_WAYPOINT_LABEL_LENGTH, parseWaypointPosition } from './waypoints';
 
 // Configure mathjs to use degrees
 const math = create(all);
@@ -25,6 +26,7 @@ export interface CommandContext {
     panTo: (x: number, y: number) => void;
     history: HistoryEntry[]; // Added History to Context
     openDocument: (filename: string) => void;
+    createWaypoint?: (position: Position, label?: string) => void;
     ownshipNavMode: NavMode;
     toggleNavMode: () => void;
 }
@@ -159,6 +161,20 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
     const q = query.trim();
     const { entities, ownship, systems, setMapMode, toggleSystem, panTo, history, openDocument } = context;
     const commands: CommandOption[] = [];
+
+    if (context.createWaypoint && /^wpt(?:\s|$)/i.test(q)) {
+        const match = q.match(/^wpt\s+([^,]+),\s*(\S+)(?:\s+(.+))?$/i);
+        const position = match && parseWaypointPosition(match[1], match[2]);
+        const label = match?.[3]?.trim();
+        if (!position || (label && label.length > MAX_WAYPOINT_LABEL_LENGTH)) {
+            return [{ id: 'waypoint-format', label: 'WPT <latitude>, <longitude> [name]',
+                subLabel: `Decimal degrees · Name up to ${MAX_WAYPOINT_LABEL_LENGTH} characters`,
+                icon: MapPin, isPreview: true, keywords: ['waypoint'], action: () => {} }];
+        }
+        return [{ id: 'create-waypoint', label: label ? `CREATE WAYPOINT ${label}` : 'CREATE WAYPOINT',
+            subLabel: `${position.lat}°, ${position.lon}° · Local waypoint`, icon: MapPin, keywords: ['waypoint'],
+            historyValue: q, action: () => context.createWaypoint?.(position, label) }];
+    }
 
     // --- 0. HISTORY INJECTION (When query is empty) ---
     if (q === '') {
@@ -322,7 +338,7 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
 
     addSystem('radar', 'RADAR', Zap, ['radar', 'rdr', 'sensor']);
     addSystem('adsb', 'ADSB', Radio, ['adsb', 'transponder', 'ident']);
-    addSystem('ais', 'AIS', Anchor, ['ais', 'ship', 'marine']);
+    addSystem('ais', 'AIS', Anchor, ['ais', 'ship', 'marine', 'surface', 'surface tracks']);
     addSystem('eots', 'EOTS', Eye, ['eots', 'camera', 'visual']);
 
     systemCommands.push({

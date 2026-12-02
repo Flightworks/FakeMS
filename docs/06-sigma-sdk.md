@@ -16,6 +16,24 @@ The comparison uses desktop and emulated touch with external requests blocked. I
 
 ## Synthetic OMS waypoint mode
 
-The default app uses its original local data and interaction. `/FakeMS/?sigma=oms` subscribes to a same-origin OWP 1.0 CAL endpoint at `/FakeMS/oms`. The synthetic service identifier is `fakems-waypoints` and the topic is `sigma.waypoint`. The provider supplies validated UCI 2.6 `OpPoint` simulation waypoints over OMS JSON. The browser test supplies a local provider on the real WebSocket. The application displays received points as read-only markers, with replacement by publisher/point UUID and rejection of stale updates. [Protocol and scope](https://github.com/Flightworks/Sigma/blob/main/docs/INTEROPERABILITY.md#fakems-adoption-slice--simulated-waypoint-subscription)
+`/FakeMS/?sigma=oms` subscribes to a same-origin OWP 1.0 CAL endpoint at `/FakeMS/oms`. The synthetic service identifier is `fakems-waypoints` and the topic is `sigma.waypoint`. The existing SDK receive path validates the demonstration `OpPoint` messages. The browser test supplies a local provider on a WebSocket. The application shows received points as selectable, read-only markers, with replacement by publisher/point UUID and rejection of stale updates. [Protocol and scope](https://github.com/Flightworks/Sigma/blob/main/docs/INTEROPERABILITY.md)
+
+## Waypoint and surface-track HMI
+
+FakeMS owns the HMI work for tasks 2.2.1–2.2.4, including local static waypoint ownership, persistence, menu actions and experimental track styling. The app reuses the SDK's stabilized map, marker factory, radial menu, scratchpad and touch controls. Screen-to-map projection and drawing a vector from an angle and pixel length are candidates for later SDK review under 2.1.7. SIGMA owns the normative references, shared contracts, publication and exchange acceptance under 2.3. Classification labels and colors are FakeMS display conventions. [FakeMS #24](https://github.com/Flightworks/FakeMS/issues/24) · [SIGMA Lot 2](https://github.com/Flightworks/Sigma/blob/main/ROADMAP.md#lot-2--bootstrap)
+
+The surface layer is opt-in. Its four fictional contacts exercise all four display classifications, including a stationary contact. The initial profile uses a 12 CSS px square, a vector of 1.5 CSS px/kt measured from its edge, and 10 CSS px labels. At 28 kt, the prototype vector is 42 CSS px. The proposed 1 cm per 10 kt would be about 106 CSS px at that speed on the CSS reference scale. Physical size depends on the hardware. Vector length represents speed in screen space, independent of map zoom. It has no geographic prediction horizon.
+
+### Prototype validation
+
+Chromium 156 exercised mouse, keyboard and emulated touch with external requests blocked. The reference for the interaction comparison was FakeMS `ae50252b1b4b9bc5df6013936aa92270e266cd7f`. The checks cover the following HMI guidelines.
+
+| Check | Evidence |
+| --- | --- |
+| Waypoint interaction and error prevention (HMI-02, 07, 10, 11) | Map and palette creation, validation of coordinate ranges, editing and moving with stable identity, cancellation, deletion confirmation and persistence after reload. Map placement was also checked at a 90° Heading Up rotation. |
+| Ownership and feedback (HMI-08, 09) | `WP` and `RX` labels, separate selection outlines and a read-only inspector for the synthetic OWP feed. A later update retained selection and a stale update did not replace it. |
+| Display (HMI-08, 11, 12) | Selected and unselected captures at 390 × 844, 1024 × 768 and 1280 × 800. Number and speed labels fit without overlap between the four fixtures at the default zoom. At 390 px, the 28 kt vector stays in view with the chosen scale. It would extend past the left edge at the proposed scale. |
+
+The symbol size, amplifier placement and decluttering under heavier traffic remain open for review on representative hardware. The emulated tests do not measure physical vector length or touch performance with gloves or vibration.
 
 For package refreshes, build and pack the workspace packages from the corresponding [SIGMA source](https://github.com/Flightworks/Sigma), update the archives and lockfile together, and repeat the browser comparison. Keep the SDK package contracts and agent instructions available at the version used. [SDK guide](https://github.com/Flightworks/Sigma/blob/main/docs/SDK.md) · [HMI Guidelines](https://github.com/Flightworks/Sigma/blob/main/docs/HMI.md)

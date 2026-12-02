@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
 import { createOmsWaypointFeed } from '@flightworks/sigma-interop/oms-waypoints';
 
@@ -38,5 +38,5 @@ export function useOmsWaypoints(): OmsWaypoint[] {
     };
   }, []);
 
-  return Array.from(updates.values(), ({ plot }) => plot);
+  return useMemo(() => Array.from(updates.values(), ({ plot }) => plot), [updates]);
 }

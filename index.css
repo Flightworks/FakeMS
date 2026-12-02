@@ -1,3 +1,28 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  color-scheme: normal;
+}
+
+.map-inspector {
+  position: absolute;
+  z-index: 40;
+  top: 4.5rem;
+  right: .5rem;
+  width: min(22rem, calc(100% - 1rem));
+  max-height: calc(100% - 5rem);
+  overflow: auto;
+  color-scheme: dark;
+  color: var(--sigma-text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .map-inspector {
+    top: auto;
+    bottom: calc(6.75rem + env(safe-area-inset-bottom));
+    max-height: calc(100% - 12rem);
+  }
+}

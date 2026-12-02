@@ -14,6 +14,7 @@ interface CommandPaletteProps {
   mapMode: MapMode;
   setMapMode: (mode: MapMode) => void;
   ownship: Entity;
+  createWaypoint?: CommandContext['createWaypoint'];
   openDocument: (filename: string) => void;
   ownshipNavMode: NavMode;
   setOwnshipNavMode: (mode: NavMode) => void;
@@ -29,6 +30,7 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
   mapMode,
   setMapMode,
   ownship,
+  createWaypoint,
   openDocument,
   ownshipNavMode,
   setOwnshipNavMode
@@ -43,11 +45,12 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
       panTo: (x, y) => onPan({ x, y }),
       history, // Pass history to registry
       openDocument,
+      createWaypoint,
       ownshipNavMode,
       toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
     };
     return getCommands(query, context);
-  }, [entities, ownship, systems, mapMode]);
+  }, [entities, ownship, systems, mapMode, createWaypoint]);
 
   return (
     <ScratchpadPalette

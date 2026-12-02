@@ -40,16 +40,13 @@ export const EnemySymbol = ({ selected }: { selected: boolean }) => (
   </svg>
 );
 
-export const WaypointSymbol = ({ selected }: { selected: boolean }) => (
-  <svg viewBox="0 0 100 100" className={`w-full h-full overflow-visible transition-colors duration-200 ${selected ? 'text-white' : 'text-amber-400'} fill-none stroke-current`}>
-    {/* Control Measure: Point/Circle */}
-    <circle cx="50" cy="50" r="15" strokeWidth="6" />
+export const WaypointSymbol = ({ selected, received = false, rotation = 0 }: { selected: boolean; received?: boolean; rotation?: number }) => (
+  <svg aria-hidden="true" viewBox="0 0 100 100" className={`w-full h-full overflow-visible ${received ? 'text-cyan-300' : 'text-amber-400'} fill-none stroke-current`}
+    style={{ transform: `rotate(${-rotation}deg)` }}>
+    <circle cx="50" cy="50" r="15" strokeWidth="6" strokeDasharray={received ? '10 6' : undefined} />
     <circle cx="50" cy="50" r="4" fill="currentColor" stroke="none" />
-    
-    {/* Label */}
-    <text x="50" y="90" textAnchor="middle" fontSize="24" stroke="none" fill="currentColor" fontWeight="bold" style={{ userSelect: 'none' }}>WP</text>
-
-    {selected && <circle cx="50" cy="50" r="25" stroke="white" strokeWidth="2" strokeDasharray="4,4" className="animate-pulse" />}
+    <text x="50" y="90" textAnchor="middle" fontSize="24" stroke="none" fill="currentColor" fontWeight="bold">{received ? 'RX' : 'WP'}</text>
+    {selected && <circle cx="50" cy="50" r="25" stroke="white" strokeWidth="4" />}
   </svg>
 );
 

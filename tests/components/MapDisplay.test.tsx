@@ -103,6 +103,9 @@ describe('MapDisplay Component', () => {
 
   const defaultProps = {
     entities: mockEntities,
+    waypoints: [],
+    onCreateWaypoint: vi.fn(),
+    onToggleSurfaceTracks: vi.fn(),
     ownship: mockOwnship,
     mapMode: MapMode.NORTH_UP,
     onSelectEntity: vi.fn(),

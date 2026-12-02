@@ -75,6 +75,13 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     send(subscription, waypoint);
     const marker = page.locator(markerSelector).first();
     await expect(marker.getByText('Synthetic waypoint', { exact: true })).toBeVisible();
+    const received = page.locator('.custom-entity-icon', { has: marker });
+    await received.focus();
+    await received.press('Enter');
+    const readOnly = page.getByRole('region', { name: 'Synthetic waypoint' });
+    await expect(readOnly).toContainText('Received waypoint · Read only');
+    await expect(readOnly.getByRole('button')).toHaveText(['Close']);
+    await expect(marker.locator('circle')).toHaveCount(3);
     const xPosition = () => marker.evaluate(element => element.getBoundingClientRect().x);
     const before = await xPosition();
 
@@ -85,6 +92,8 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     update.OpPoint.MessageData.PointChoice.Point.Position.FixedPoint.Longitude += 0.001;
     send(subscription, update);
     await expect(marker.getByText('Synthetic waypoint updated', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Synthetic waypoint updated' })).toBeVisible();
+    assert.equal(frames.length, 2);
     await expect.poll(xPosition).not.toBe(before);
 
     send(subscription, waypoint);
