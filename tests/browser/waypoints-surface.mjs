@@ -380,6 +380,19 @@ test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them 
   await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
 });
 
+test('the simulation toolbox keeps Apply All inside a short viewport', async t => {
+  const page = await openPage(t, { width: 900, height: 700 });
+  await page.getByRole('group', { name: 'Permanent Widgets' }).getByRole('button', { name: /NAV/ }).click();
+  const panel = page.getByRole('region', { name: 'Simulation settings' });
+  const panelBox = await panel.boundingBox();
+  assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 700, 'the toolbox must stay inside the viewport');
+  const apply = panel.getByRole('button', { name: 'Apply All' });
+  await apply.scrollIntoViewIfNeeded();
+  const applyBox = await apply.boundingBox();
+  assert.ok(applyBox.y >= panelBox.y && applyBox.y + applyBox.height <= panelBox.y + panelBox.height, 'Apply All must scroll into the toolbox');
+  assert.ok(applyBox.y >= 0 && applyBox.y + applyBox.height <= 700, 'Apply All must be reachable by scrolling');
+});
+
 test('a denser synthetic set hides overlapping amplifiers and keeps the selected contact readable', async t => {
   const page = await openPage(t, { width: 1024, height: 768 }, { search: '?tracks=dense' });
   await runCommand(page, 'AIS', 'AIS', 'OFF');

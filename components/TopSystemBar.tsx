@@ -120,7 +120,7 @@ const StabToolbox = ({ gestureSettings, setGestureSettings, onClose }: {
   ];
 
   return (
-    <div className="w-80 max-h-[70vh] overflow-y-auto p-4 bg-slate-900 border border-slate-600 rounded-lg shadow-xl flex flex-col gap-3 pointer-events-auto">
+    <div className="flex max-h-[calc(100dvh-6.5rem)] w-80 flex-col gap-3 overflow-y-auto p-4 bg-slate-900 border border-slate-600 rounded-lg shadow-xl pointer-events-auto">
       <div className="flex justify-between items-center mb-1">
         <span className="text-white font-bold text-sm uppercase flex items-center gap-2">
           <Crosshair size={14} className="text-indigo-400" /> Stab Options
@@ -265,7 +265,7 @@ const HmiToolbox = ({ gestureSettings, setGestureSettings, onClose }: {
   const activeCategory = categories.find(c => c.id === activeCat);
 
   return (
-    <div className="bg-slate-900 border border-slate-600 rounded-lg shadow-xl flex flex-col min-w-[16rem] pointer-events-auto">
+    <div className="flex max-h-[calc(100dvh-6.5rem)] min-w-[16rem] flex-col overflow-y-auto bg-slate-900 border border-slate-600 rounded-lg shadow-xl pointer-events-auto">
       <div className="flex justify-between items-center px-4 py-3 border-b border-slate-700">
         <span className="text-white font-bold text-sm uppercase flex items-center gap-2">
           <Layout size={14} className="text-indigo-400" /> HMI Config
@@ -273,7 +273,7 @@ const HmiToolbox = ({ gestureSettings, setGestureSettings, onClose }: {
         <button type="button" aria-label="Close HMI options" onClick={onClose} className="flex min-h-11 min-w-11 items-center justify-center text-slate-400 hover:text-white transition-colors"><X size={16}/></button>
       </div>
 
-      <div className="flex max-h-[70vh] overflow-y-auto">
+      <div className="flex">
         <div className="flex flex-col gap-1 p-2 border-r border-slate-700 min-w-[7rem]">
           {categories.map(cat => (
             <button
@@ -390,8 +390,8 @@ const SimToolbox = ({ navMode, setNavMode, ownship, setOwnship, onClose }: {
   const spdIndicator = Math.abs(targetSpd - actualSpd) < 1 ? '—' : targetSpd > actualSpd ? '▲' : '▼';
 
   return (
-    <div className="w-64 p-4 bg-slate-900 border border-slate-600 rounded-lg shadow-xl flex flex-col gap-3 pointer-events-auto">
-      <div className="flex justify-between items-center mb-2">
+    <div role="region" aria-label="Simulation settings" className="flex max-h-[calc(100dvh-6.5rem)] w-64 flex-col gap-3 overflow-y-auto bg-slate-900 border border-slate-600 rounded-lg p-4 shadow-xl pointer-events-auto">
+      <div className="flex items-center justify-between">
         <span className="text-white font-bold text-sm uppercase">Sim Toolbox</span>
         <button type="button" aria-label="Close simulation toolbox" onClick={onClose} className="flex min-h-11 min-w-11 items-center justify-center text-slate-400 hover:text-white transition-colors"><X size={16}/></button>
       </div>
