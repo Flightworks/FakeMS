@@ -12,6 +12,8 @@ export type DisplayWaypoint = LocalWaypoint | (Omit<LocalWaypoint, 'provenance'>
   provenance: 'received';
 });
 
+export type WaypointAction = 'details' | 'edit' | 'move' | 'delete';
+
 const STORAGE_KEY = 'fakems.local-waypoints.v1';
 const INITIAL_WAYPOINTS: LocalWaypoint[] = [
   { id: 'wp-1', label: 'G01', position: { lat: 34.1, lon: -118.2 }, provenance: 'local' },

@@ -22,13 +22,15 @@ The map is the heart of the application.
 
 ### Static waypoints
 
-Hold an empty spot on the map, then choose **DROP → WPT**. The point is created at the menu's anchor and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
+Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
 
-Tap a point or focus it and press Enter to open its details. For a local point, **Edit** changes its name and decimal-degree coordinates, **Move** places it at the next empty spot you tap, and **Delete** asks for confirmation. Use **Cancel move** or Escape to leave the move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. The details for received points show their origin and coordinates in read-only mode.
+Tap a point to open its radial menu. Choose **INFO** for details or **VIEW → CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
+
+On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
 
 ### Simulated surface tracks
 
-Choose **TRACKS → SURFACE** on the map or run `AIS` in the Scratchpad to show or hide four fictional contacts near the default demonstration area. Start the app with browser geolocation disabled to open the map in that area. The course vector uses screen pixels and follows the map orientation. Use **TRACKS → VECTOR** or **HMI CFG → HUD → VEC** to hide it. Select a track to see its full classification, speed and true course.
+Use **AIS SIM** next to the compass, **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the four fictional contacts in the currently visible map area at the current zoom. The course vector uses screen pixels and follows the map orientation. Use **VIEW → VECTORS** in the empty-map menu or **HMI CFG → HUD → VEC** to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
 
 | Code | Display classification | Color |
 | --- | --- | --- |
@@ -43,11 +45,9 @@ The codes and colors are experimental FakeMS display conventions. See the [SIGMA
 
 The Pie Menu is a fast way to perform actions without looking for tiny buttons.
 
-*   **How to Activate**:
-    *   **Tap on an icon**: Opens details for a waypoint or surface track, or the existing radial menu for other entities.
-    *   **Long-press on the map**: Opens a general map menu (e.g., Drop Waypoint, Ruler Tool).
-*   **How to Select**: Slide your finger toward the action you want and release. You will feel a small vibration (on touch devices) when you highlight an item.
-*   **Safety (Ghost Buster)**: The menu uses advanced pointer filtering to prevent accidental "double-triggers" common on high-refresh-rate touch devices.
+Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO**, **WPT** and **VIEW** occupy the same sectors in every menu. **INFO** shows details, **WPT** groups waypoint actions, and **VIEW** groups map display actions. The available actions depend on what you pressed.
+
+Tap the sector you want, then tap its action if a second ring appears. You can also slide to an action and release.
 
 ## 3. Info Panels (HUD & Telemetry)
 

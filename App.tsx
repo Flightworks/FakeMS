@@ -8,13 +8,13 @@ import { TopSystemBar } from './components/TopSystemBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { DocumentViewer } from './components/DocumentViewer';
-import { OwnshipPanel, TargetPanel } from './components/InfoPanels';
+import { OwnshipPanel, PositionFields, TargetPanel } from './components/InfoPanels';
 import { WaypointPanel } from './components/WaypointPanel';
 import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode } from './types';
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
-import { type DisplayWaypoint, type LocalWaypoint, useLocalWaypoints } from './utils/waypoints';
+import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
 import { isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 
 const DEFAULT_ORIGIN = { lat: 34.0522, lon: -118.2437 };
@@ -38,6 +38,8 @@ const INITIAL_ENTITIES: Entity[] = [
   ...SYNTHETIC_SURFACE_TRACKS,
 ];
 
+type MapInspection = { id: string; action: WaypointAction } | { position: Position };
+
 const App: React.FC = () => {
   const [origin, setOrigin] = useState<{ lat: number, lon: number } | null>(DEFAULT_ORIGIN);
   const [ownship, setOwnship] = useState<Entity>(INITIAL_OWNSHIP);
@@ -51,13 +53,16 @@ const App: React.FC = () => {
     ...omsWaypoints.map(({ id, label, position }) => ({ id, label, position, provenance: 'received' as const })),
   ], [localWaypoints, omsWaypoints]);
 
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [movingWaypointId, setMovingWaypointId] = useState<string | null>(null);
+  const [inspection, setInspection] = useState<MapInspection | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
+  const entityInspection = inspection && 'id' in inspection ? inspection : null;
+  const selectedEntityId = entityInspection?.id ?? null;
   const selectedWaypoint = waypoints.find(waypoint => waypoint.id === selectedEntityId);
+  const movingWaypointId = entityInspection?.action === 'move' && selectedWaypoint?.provenance === 'local'
+    ? selectedWaypoint.id : null;
   const selectedEntity = entities.find(entity => entity.id === selectedEntityId);
   const selectedSurfaceTrack = selectedEntity && isSurfaceTrack(selectedEntity) ? selectedEntity : null;
   const commandEntities = useMemo<Entity[]>(() => [
@@ -93,15 +98,25 @@ const App: React.FC = () => {
 
   const toggleSystem = (sys: keyof SystemStatus) => {
     setSystems(prev => ({ ...prev, [sys]: !prev[sys] }));
-    if (sys === 'ais' && selectedSurfaceTrack) setSelectedEntityId(null);
+    if (sys === 'ais' && selectedSurfaceTrack) setInspection(null);
   };
+
+  const inspectEntity = (id: string | null, action: WaypointAction = 'details') => {
+    setInspection(id === null ? null : { id, action });
+  };
+
+  const placeSurfaceTracks = useCallback((positions: ReadonlyMap<string, Position>) => {
+    setEntities(previous => previous.map(entity => {
+      const position = positions.get(entity.id);
+      return position && isSurfaceTrack(entity) ? { ...entity, position } : entity;
+    }));
+  }, [setEntities]);
 
   const createWaypoint = useCallback((position: Position, label?: string) => {
     const suffix = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     const waypoint: LocalWaypoint = { id: `wp-${suffix}`, label: label ?? `WP-${suffix.slice(0, 5).toUpperCase()}`, position, provenance: 'local' };
     setLocalWaypoints(previous => [...previous, waypoint]);
-    setMovingWaypointId(null);
-    setSelectedEntityId(waypoint.id);
+    setInspection({ id: waypoint.id, action: 'details' });
   }, [setLocalWaypoints]);
 
   const updateWaypoint = (id: string, update: Partial<Pick<LocalWaypoint, 'position' | 'label'>>) => {
@@ -111,7 +126,7 @@ const App: React.FC = () => {
   const placeWaypoint = (position: Position) => {
     if (movingWaypointId === null) return;
     updateWaypoint(movingWaypointId, { position });
-    setMovingWaypointId(null);
+    inspectEntity(movingWaypointId);
   };
 
   const {
@@ -121,7 +136,9 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && movingWaypointId && !commandPaletteOpen) setMovingWaypointId(null);
+      if (e.key === 'Escape' && movingWaypointId && !commandPaletteOpen) {
+        setInspection({ id: movingWaypointId, action: 'details' });
+      }
       // Toggle on Space, Backslash, or Ctrl+K
       if ((e.key === ' ' || e.key === '\\' || (e.ctrlKey && e.key === 'k')) && !commandPaletteOpen) {
         const activeElement = document.activeElement;
@@ -218,14 +235,17 @@ const App: React.FC = () => {
       >
         {origin && (
           <MapDisplay
-            ownship={ownship} entities={entities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
+            ownship={ownship} origin={origin} entities={entities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
             waypoints={waypoints}
             onCreateWaypoint={createWaypoint}
             onPlaceWaypoint={movingWaypointId ? placeWaypoint : undefined}
             onToggleSurfaceTracks={() => toggleSystem('ais')}
+            onPlaceSurfaceTracks={placeSurfaceTracks}
+            onInspectPosition={position => setInspection({ position })}
+            onWaypointAction={inspectEntity}
             onZoom={(val) => setZoomLevel(Math.min(Math.max(val, 0.0001), 5))}
             panOffset={panOffset} onPan={handleManualPan}
-            selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId}
+            selectedEntityId={selectedEntityId} onSelectEntity={inspectEntity}
             gestureSettings={prototypeSettings}
             setGestureSettings={setPrototypeSettings}
             onMapDrop={handleDropCommand}
@@ -288,21 +308,26 @@ const App: React.FC = () => {
         <TargetPanel ownship={ownship} entity={selectedSurfaceTrack ? null : selectedEntity ?? null} animationSpeed={prototypeSettings.animationSpeed} />
       </div>
 
-      {selectedWaypoint && (
-        <WaypointPanel key={selectedWaypoint.id} waypoint={selectedWaypoint} moving={movingWaypointId === selectedWaypoint.id}
-          onClose={() => setSelectedEntityId(null)} onCancelMove={() => setMovingWaypointId(null)}
-          onMove={() => { if (selectedWaypoint.provenance === 'local') setMovingWaypointId(selectedWaypoint.id); }}
+      {selectedWaypoint && entityInspection && (
+        <WaypointPanel key={selectedWaypoint.id} waypoint={selectedWaypoint} mode={entityInspection.action}
+          onClose={() => setInspection(null)} onModeChange={mode => inspectEntity(selectedWaypoint.id, mode)}
           onSave={(label, position) => updateWaypoint(selectedWaypoint.id, { label, position })}
           onDelete={() => {
             setLocalWaypoints(previous => previous.filter(waypoint => waypoint.id !== selectedWaypoint.id));
-            setSelectedEntityId(null);
+            setInspection(null);
           }} />
       )}
       {systems.ais && selectedSurfaceTrack && (
         <SigmaPanel title={`Surface track ${selectedSurfaceTrack.trackNumber}`} className="map-inspector">
           <p className="mb-2 text-sm text-slate-300 capitalize">{selectedSurfaceTrack.classification} · Simulated</p>
           <p className="mb-3 font-mono text-sm">{selectedSurfaceTrack.speed} kt · {Math.round(selectedSurfaceTrack.heading)}° true</p>
-          <SigmaButton onClick={() => setSelectedEntityId(null)}>Close</SigmaButton>
+          <SigmaButton onClick={() => setInspection(null)}>Close</SigmaButton>
+        </SigmaPanel>
+      )}
+      {inspection && 'position' in inspection && (
+        <SigmaPanel title="Map position" className="map-inspector">
+          <PositionFields position={inspection.position} />
+          <SigmaButton onClick={() => setInspection(null)}>Close</SigmaButton>
         </SigmaPanel>
       )}
       {openDoc && (

@@ -57,7 +57,7 @@ When a coordinate is recognized, you get three instant actions:
 
 Enter `WPT <latitude>, <longitude> [name]`, for example `WPT 34.045, -118.230 Fictional Point`. Use signed decimal degrees with a comma between latitude and longitude. Latitude is limited to ±90° and longitude to ±180°. The optional name can contain spaces and has a 40-character limit.
 
-Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. The waypoint details provide editing, moving and deletion for local points.
+Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. Tap a local point to access **WPT → EDIT**, **MOVE** or **DELETE** in its radial menu.
 
 ---
 

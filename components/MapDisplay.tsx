@@ -1,20 +1,19 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { TileLayer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { EntityType, type Entity, type Position, type PrototypeSettings, type SystemStatus } from '../types';
+import { EntityType, StabMode, type Entity, type Position, type PrototypeSettings, type SystemStatus } from '../types';
 import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './IconSymbols';
 import { PieMenu, type PieMenuOption, type PieMenuProps } from '@flightworks/sigma-ui/pie-menu';
 import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type StabilizedMapProps } from '@flightworks/sigma-map/stabilized';
-import type { DisplayWaypoint } from '../utils/waypoints';
+import type { DisplayWaypoint, WaypointAction } from '../utils/waypoints';
+import { EARTH_RADIUS } from '../utils/geo';
 import { mapPositionAtClientPoint } from '../utils/mapPosition';
-import { isSurfaceTrack, type SurfaceTrack } from '../utils/surfaceTracks';
+import { isSurfaceTrack, surfaceTrackPositions, type SurfaceTrack } from '../utils/surfaceTracks';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
 import {
-  MapPin, Crosshair, Navigation, Trash2, CircleDashed,
-  Zap, Shield, FileText, Scan, Eye, Slash, Target, Settings, Router,
-  Lock, Anchor, Flag, Video, Wifi, Globe, Thermometer, Activity,
-  ArrowLeftRight, CornerUpRight, Flame, TrendingUp
+  Anchor, ArrowLeftRight, Crosshair, Eye, Info, MapPin, Move, Pencil, Trash2
 } from 'lucide-react';
 
 // Fix Leaflet's default icon path issues
@@ -33,11 +32,15 @@ L.Marker.prototype.options.icon = DefaultIcon;
 
 interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureSettings' | 'layers' | 'renderMarkers' | 'renderContextMenu'> {
   ownship: Entity;
+  origin: Position;
   entities: Entity[];
   waypoints: readonly DisplayWaypoint[];
   onCreateWaypoint: (position: Position) => void;
   onPlaceWaypoint?: (position: Position) => void;
   onToggleSurfaceTracks: () => void;
+  onPlaceSurfaceTracks: (positions: ReadonlyMap<string, Position>) => void;
+  onInspectPosition: (position: Position) => void;
+  onWaypointAction: (id: string, action: WaypointAction) => void;
   systems: SystemStatus;
   selectedEntityId: string | null;
   gestureSettings: PrototypeSettings;
@@ -53,13 +56,38 @@ function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
   return null;
 }
 
+function MapPieMenu(props: PieMenuProps) {
+  // The SDK fans the sectors toward the upper left and puts the title above them.
+  const { innerWidth: width, innerHeight: height } = window;
+  const x = Math.min(Math.max(props.x, Math.min(182, width / 2)), Math.max(width - 144, width / 2));
+  const y = Math.min(Math.max(props.y, Math.min(208, height / 2)), Math.max(height - 96, height / 2));
+  const pressedInMenu = useRef(false);
+  const ignoreOpeningRelease = (event: React.MouseEvent) => {
+    // Releasing the original hold must not select a sector shifted under it by clamping.
+    if (!pressedInMenu.current && (x !== props.x || y !== props.y)
+      && Math.hypot(event.clientX - props.x, event.clientY - props.y) < 20) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60]" role="group" aria-label={props.title}
+      onPointerDownCapture={() => { pressedInMenu.current = true; }}
+      onPointerUpCapture={ignoreOpeningRelease} onClickCapture={ignoreOpeningRelease}>
+      <PieMenu {...props} x={x} y={y} />
+    </div>,
+    document.body,
+  );
+}
+
 function PositionedPieMenu({ positionAt, getOptions, ...props }: Omit<PieMenuProps, 'options'> & {
   positionAt: (x: number, y: number) => Position | undefined;
-  getOptions: (position: Position | undefined) => PieMenuOption[];
+  getOptions: (position: Position) => PieMenuOption[];
 }) {
-  // Keep the position under the original menu anchor while the stabilized map moves.
+  // Keep the pressed coordinates even if the menu is clamped or the map moves.
   const [position] = useState(() => positionAt(props.x, props.y));
-  return <PieMenu {...props} options={getOptions(position)} />;
+  return position ? <MapPieMenu {...props} options={getOptions(position)} /> : null;
 }
 
 interface SymbolMarkerProps {
@@ -90,15 +118,25 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector }: S
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  ownship, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, ...view
 }) => {
   const mapRef = useRef<L.Map | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const releasePoint = useRef<{ x: number; y: number } | null>(null);
   const multiTouch = useRef(false);
   const positionAt = (x: number, y: number) => mapRef.current ? mapPositionAtClientPoint(mapRef.current, x, y) : undefined;
+  const hasSurfaceTracks = entities.some(isSurfaceTrack);
 
-  const select = (id: string | null) => {
+  useEffect(() => {
+    // A GPS fix can arrive after the user has already enabled the demo layer.
+    if (systems.ais && hasSurfaceTracks && mapRef.current && viewportRef.current) {
+      onPlaceSurfaceTracks(surfaceTrackPositions(mapRef.current, viewportRef.current.getBoundingClientRect()));
+    }
+  }, [systems.ais, hasSurfaceTracks, origin, onPlaceSurfaceTracks]);
+
+  const handleMapSelection = (id: string | null) => {
     if (onPlaceWaypoint) {
       if (id === null && releasePoint.current) {
         const position = positionAt(releasePoint.current.x, releasePoint.current.y);
@@ -107,46 +145,72 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    onSelectEntity(id);
+    const opensMenu = waypoints.some(waypoint => waypoint.id === id)
+      || entities.some(entity => entity.id === id && isSurfaceTrack(entity));
+    onSelectEntity(opensMenu ? null : id);
   };
 
   const inspectionEvents = (id: string, markerEvents: (id: string) => L.LeafletEventHandlerFnMap): L.LeafletEventHandlerFnMap => ({
     ...markerEvents(id),
-    click: () => select(id),
     keydown: (event: L.LeafletKeyboardEvent) => {
-      if (event.originalEvent.key !== 'Enter' && event.originalEvent.key !== ' ') return;
+      if (onPlaceWaypoint || (event.originalEvent.key !== 'Enter' && event.originalEvent.key !== ' ')) return;
       event.originalEvent.preventDefault();
-      select(id);
+      onSelectEntity(id);
     },
   });
 
-  const getPieOptions = (pieMenu: MapContext, position?: Position): PieMenuOption[] => {
-    if (pieMenu.type === 'ENTITY') {
-      return [
-        { label: 'NAV', icon: Navigation, color: 'primary', subOptions: [{ label: 'DIRECT', icon: Crosshair, action: () => alert('NAV: Direct To Initiated'), color: 'primary' }, { label: 'HOLD', icon: CircleDashed, action: () => alert('NAV: Holding Pattern Established') }, { label: 'FPL', icon: FileText, action: () => alert('NAV: Added to Flight Plan') }, { label: 'OFFSET', icon: ArrowLeftRight, action: () => alert('NAV: 5nm Right Offset Applied') }] },
-        { label: 'ENGAGE', icon: Target, color: 'danger', subOptions: [{ label: 'AUTH', icon: Flame, action: () => alert('ENGAGE: Weapons Free - Authorized'), color: 'danger' }, { label: 'ABORT', icon: Shield, action: () => alert('ENGAGE: Attack Aborted') }, { label: 'SPI', icon: Crosshair, action: () => alert('ENGAGE: Sensor Point of Interest Set') }] },
-        { label: 'COMMS', icon: Router, subOptions: [{ label: 'TEXT', icon: FileText, action: () => alert('COMMS: Text Message Sent') }, { label: 'HANDOFF', icon: CornerUpRight, action: () => alert('COMMS: Handoff Initiated') }, { label: 'SQUAWK', icon: Lock, action: () => alert('COMMS: Squawk Code Interrogated') }, { label: 'DLINK', icon: Wifi, action: () => alert('COMMS: Datalink Connection Established') }] },
-        { label: 'SENSORS', icon: Scan, subOptions: [{ label: 'FLIR', icon: Video, action: () => alert('SENSORS: FLIR Slewed to Target') }, { label: 'STT', icon: Target, action: () => alert('SENSORS: Radar Single Target Track (STT)'), color: 'danger' }, { label: 'LSR', icon: Zap, action: () => alert('SENSORS: Laser Designator Active') }] },
-        { label: 'ADMIN', icon: Trash2, color: 'danger', subOptions: [{ label: 'DELETE', icon: Trash2, action: () => alert('ADMIN: Entity Deleted'), color: 'danger' }, { label: 'PROP', icon: Settings, action: () => alert('ADMIN: Properties Opened') }] }
-      ];
-    } else {
-      return [
-        { label: 'DROP', icon: MapPin, subOptions: [
-          { label: 'WPT', icon: MapPin, action: () => { if (position) onCreateWaypoint(position); } },
-          { label: 'TGT', icon: Target, action: () => alert('MAP: Target Designated'), color: 'danger' },
-          { label: 'LZ', icon: Flag, action: () => alert('MAP: Landing Zone Marked') },
-          { label: 'FARP', icon: Anchor, action: () => alert('MAP: FARP Location Added') },
-        ] },
-        { label: 'TRACKS', icon: TrendingUp, subOptions: [
-          { label: 'VECTOR', icon: ArrowLeftRight, action: () => setGestureSettings(s => ({ ...s, showSpeedVectors: !s.showSpeedVectors })), color: gestureSettings.showSpeedVectors ? 'primary' : 'default' },
-          { label: 'LABELS', icon: FileText, action: () => alert('TRACKS: Global Labels Toggled') },
-          { label: 'CLR ALL', icon: Trash2, action: () => alert('TRACKS: All Tracks Cleared'), color: 'danger' },
-          { label: 'SURFACE', icon: Anchor, action: onToggleSurfaceTracks, color: systems.ais ? 'primary' : 'default' },
-        ] },
-        { label: 'TOOLS', icon: Settings, subOptions: [{ label: 'RULER', icon: Slash, action: () => alert('TOOLS: Measure Mode Active') }, { label: 'MARK', icon: Crosshair, action: () => alert('TOOLS: Mark Point Created') }, { label: 'ELEV', icon: Activity, action: () => alert('TOOLS: Elevation Profile') }] },
-        { label: 'VIEW', icon: Eye, subOptions: [{ label: 'CLR', icon: Eye, action: () => alert('VIEW: Declutter') }, { label: 'NVG', icon: Globe, action: () => alert('VIEW: Night Vision Mode') }, { label: 'THERM', icon: Thermometer, action: () => alert('VIEW: Thermal Mode') }] }
-      ];
+  const centerMap = (position: Position) => {
+    const base = view.stabMode === StabMode.GND && view.groundAnchor ? view.groundAnchor : ownship.position;
+    const metersPerDegree = EARTH_RADIUS * Math.PI / 180;
+    const longitudeDelta = ((position.lon - base.lon + 540) % 360) - 180;
+    view.onPan({
+      x: longitudeDelta * metersPerDegree * Math.cos(base.lat * Math.PI / 180),
+      y: (position.lat - base.lat) * metersPerDegree,
+    });
+  };
+
+  const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint): PieMenuOption[] => {
+    const ownshipMenu = subject?.id === ownship.id;
+    const waypointOptions: PieMenuOption[] = subject && 'provenance' in subject && subject.provenance === 'local'
+      ? [
+          { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
+          { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
+          { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') },
+        ]
+      : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
+
+    const centerOption: PieMenuOption = {
+      label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
+    };
+    const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
+      { label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks },
+      centerOption,
+      {
+        label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
+        action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
+      },
+    ];
+
+    // The order fixes the angle of each category in all contexts.
+    return [
+      { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
+      { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      { label: 'VIEW', icon: Eye, subOptions: viewOptions },
+    ];
+  };
+
+  const renderContextMenu = (context: MapContext, close: () => void) => {
+    if (onPlaceWaypoint) return null;
+    const props = { x: context.x, y: context.y, onClose: close,
+      glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
+    if (context.type === 'MAP') {
+      return <PositionedPieMenu key={`${context.x},${context.y}`} {...props} title="MAP ACTION"
+        positionAt={positionAt} getOptions={getPieOptions} />;
     }
+    const subject = context.entityId === ownship.id ? ownship
+      : waypoints.find(waypoint => waypoint.id === context.entityId) ?? entities.find(entity => entity.id === context.entityId);
+    if (!subject) return null;
+    return <MapPieMenu {...props} title={subject.label} options={getPieOptions(subject.position, subject)} />;
   };
 
   const createEntityIcon = (entity: Entity, rotation: number, isSelected: boolean) => {
@@ -162,7 +226,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   };
 
   return (
-    <div className="absolute inset-0" onPointerDownCapture={event => {
+    <div ref={viewportRef} className="absolute inset-0" onPointerDownCapture={event => {
       releasePoint.current = null;
       multiTouch.current = !event.isPrimary;
     }} onPointerMoveCapture={event => {
@@ -178,7 +242,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         {...view}
         ownship={ownship}
         gestureSettings={gestureSettings}
-        onSelectEntity={select}
+        onSelectEntity={handleMapSelection}
         layers={<TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />}
         renderMarkers={(rotation, markerEvents) => (
           <>
@@ -212,18 +276,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
             ))}
           </>
         )}
-        renderContextMenu={(context, close) => {
-          if (onPlaceWaypoint) return null;
-          const props = { x: context.x, y: context.y, onClose: close,
-            glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
-          if (context.type === 'MAP') {
-            return <PositionedPieMenu key={`${context.x},${context.y}`} {...props} title="MAP ACTION"
-              positionAt={positionAt} getOptions={position => getPieOptions(context, position)} />;
-          }
-          const entity = entities.find(item => item.id === context.entityId);
-          if (entity?.type === EntityType.SURFACE_TRACK || waypoints.some(waypoint => waypoint.id === context.entityId)) return null;
-          return <PieMenu {...props} title={entity?.label || ownship.label} options={getPieOptions(context)} />;
-        }}
+        renderContextMenu={renderContextMenu}
       />
     </div>
   );

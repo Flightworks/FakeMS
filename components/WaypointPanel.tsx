@@ -1,27 +1,28 @@
 import { useState, type FormEvent } from 'react';
 import { SigmaButton, SigmaPanel, SigmaStatus, SigmaTextField } from '@flightworks/sigma-ui';
 import type { Position } from '../types';
-import { MAX_WAYPOINT_LABEL_LENGTH, parseWaypointPosition, type DisplayWaypoint } from '../utils/waypoints';
+import { MAX_WAYPOINT_LABEL_LENGTH, parseWaypointPosition, type DisplayWaypoint, type WaypointAction } from '../utils/waypoints';
+import { PositionFields } from './InfoPanels';
 
 interface WaypointPanelProps {
   waypoint: DisplayWaypoint;
-  moving: boolean;
-  onMove: () => void;
-  onCancelMove: () => void;
+  mode: WaypointAction;
+  onModeChange: (mode: WaypointAction) => void;
   onClose: () => void;
   onSave: (label: string, position: Position) => void;
   onDelete: () => void;
 }
 
-export function WaypointPanel({ waypoint, moving, onMove, onCancelMove, onClose, onSave, onDelete }: WaypointPanelProps) {
-  const [mode, setMode] = useState<'details' | 'edit' | 'delete'>('details');
+export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, onDelete }: WaypointPanelProps) {
   const editable = waypoint.provenance === 'local';
+  const action = editable ? mode : 'details';
+  const showDetails = () => onModeChange('details');
 
-  if (moving) {
+  if (action === 'move') {
     return (
       <SigmaPanel title={`Move ${waypoint.label}`} className="map-inspector">
         <SigmaStatus>Tap an empty spot on the map to move this waypoint.</SigmaStatus>
-        <SigmaButton className="mt-2" onClick={onCancelMove}>Cancel move</SigmaButton>
+        <SigmaButton className="mt-2" onClick={showDetails}>Cancel move</SigmaButton>
       </SigmaPanel>
     );
   }
@@ -29,22 +30,19 @@ export function WaypointPanel({ waypoint, moving, onMove, onCancelMove, onClose,
   return (
     <SigmaPanel title={waypoint.label} className="map-inspector">
       <p className="mb-2 text-sm text-slate-300">{editable ? 'Local waypoint' : 'Received waypoint · Read only'}</p>
-      {mode === 'edit' ? (
-        <WaypointForm waypoint={waypoint} onCancel={() => setMode('details')} onSave={(label, position) => {
+      {action === 'edit' ? (
+        <WaypointForm waypoint={waypoint} onCancel={showDetails} onSave={(label, position) => {
           onSave(label, position);
-          setMode('details');
+          showDetails();
         }} />
       ) : (
         <>
-          <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
-            <div><dt className="text-slate-300">Latitude</dt><dd className="font-mono">{waypoint.position.lat.toFixed(5)}°</dd></div>
-            <div><dt className="text-slate-300">Longitude</dt><dd className="font-mono">{waypoint.position.lon.toFixed(5)}°</dd></div>
-          </dl>
-          {mode === 'delete' ? (
+          <PositionFields position={waypoint.position} />
+          {action === 'delete' ? (
             <>
               <SigmaStatus level="warning">Delete this local waypoint?</SigmaStatus>
               <div className="mt-2 flex flex-wrap gap-2">
-                <SigmaButton onClick={() => setMode('details')}>Cancel</SigmaButton>
+                <SigmaButton onClick={showDetails}>Cancel</SigmaButton>
                 <SigmaButton tone="danger" onClick={onDelete}>Delete waypoint</SigmaButton>
               </div>
             </>
@@ -52,9 +50,9 @@ export function WaypointPanel({ waypoint, moving, onMove, onCancelMove, onClose,
             <div className="flex flex-wrap gap-2">
               {editable && (
                 <>
-                  <SigmaButton tone="primary" onClick={() => setMode('edit')}>Edit</SigmaButton>
-                  <SigmaButton onClick={onMove}>Move</SigmaButton>
-                  <SigmaButton tone="danger" onClick={() => setMode('delete')}>Delete</SigmaButton>
+                  <SigmaButton tone="primary" onClick={() => onModeChange('edit')}>Edit</SigmaButton>
+                  <SigmaButton onClick={() => onModeChange('move')}>Move</SigmaButton>
+                  <SigmaButton tone="danger" onClick={() => onModeChange('delete')}>Delete</SigmaButton>
                 </>
               )}
               <SigmaButton onClick={onClose}>Close</SigmaButton>

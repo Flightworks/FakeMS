@@ -4,7 +4,7 @@ import { MapMode, SystemStatus, PrototypeSettings, Entity, StabMode } from '../t
 import packageData from '../package.json';
 import changelogRaw from '../CHANGELOG.md?raw';
 import {
-  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair
+  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair, Anchor
 } from 'lucide-react';
 
 interface LeftSidebarProps {
@@ -156,6 +156,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               />
             </div>
           </button>
+          <div className="ml-3">
+            <QuickActionButton label="AIS SIM" subLabel={systems.ais ? 'ON' : 'OFF'} icon={Anchor}
+              active={systems.ais} onClick={() => toggleSystem('ais')} />
+          </div>
         </div>
         <div className="relative flex flex-row items-start gap-2">
           <div className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>

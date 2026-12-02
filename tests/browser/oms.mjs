@@ -72,10 +72,22 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     send('another-subscription', {
       OpPoint: { ...waypoint.OpPoint, MessageData: live.OpPoint.MessageData },
     });
-    send(subscription, waypoint);
+    const displayedWaypoint = structuredClone(waypoint);
+    // Keep the received marker clear of the other simulated symbols for pointer testing.
+    displayedWaypoint.OpPoint.MessageData.PointChoice.Point.Position.FixedPoint.Longitude -= 0.006;
+    send(subscription, displayedWaypoint);
     const marker = page.locator(markerSelector).first();
     await expect(marker.getByText('Synthetic waypoint', { exact: true })).toBeVisible();
     const received = page.locator('.custom-entity-icon', { has: marker });
+    await received.click();
+    const menu = page.getByRole('group', { name: 'Synthetic waypoint' });
+    await expect(menu).toBeVisible();
+    const waypointSector = await menu.getByText('WPT', { exact: true }).boundingBox();
+    await page.mouse.click(waypointSector.x + waypointSector.width / 2, waypointSector.y + waypointSector.height / 2);
+    await expect(menu.getByText('NEW HERE', { exact: true })).toBeVisible();
+    await expect(menu.getByText(/^(EDIT|MOVE|DELETE)$/)).toHaveCount(0);
+    await page.mouse.click(40, 250);
+    await expect(menu).toBeHidden();
     await received.focus();
     await received.press('Enter');
     const readOnly = page.getByRole('region', { name: 'Synthetic waypoint' });
@@ -85,7 +97,7 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     const xPosition = () => marker.evaluate(element => element.getBoundingClientRect().x);
     const before = await xPosition();
 
-    const update = structuredClone(waypoint);
+    const update = structuredClone(displayedWaypoint);
     update.OpPoint.ObjectState = 'UPDATED';
     update.OpPoint.MessageHeader.Timestamp = '2026-11-29T12:00:01Z';
     update.OpPoint.MessageData.OpPointID.DescriptiveLabel = 'Synthetic waypoint updated';
@@ -96,7 +108,7 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     assert.equal(frames.length, 2);
     await expect.poll(xPosition).not.toBe(before);
 
-    send(subscription, waypoint);
+    send(subscription, displayedWaypoint);
     const next = structuredClone(waypoint);
     next.OpPoint.MessageData.OpPointID.UUID = '4a349823-2617-412d-810a-43bf77bfbe74';
     next.OpPoint.MessageData.OpPointID.DescriptiveLabel = 'Second synthetic waypoint';

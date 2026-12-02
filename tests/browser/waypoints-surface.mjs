@@ -23,12 +23,20 @@ after(async () => {
   await server?.close();
 });
 
-async function openPage(t, viewport, { hasTouch = false, controlTime = false } = {}) {
-  const context = await browser.newContext({ viewport, hasTouch, geolocation: center,
+async function openPage(t, viewport, { hasTouch = false, controlTime = false, geolocation = center, delayGeolocation = false } = {}) {
+  const context = await browser.newContext({ viewport, hasTouch, geolocation,
     permissions: ['geolocation'], serviceWorkers: 'block' });
   t.after(() => context.close());
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const page = await context.newPage();
+  if (delayGeolocation) {
+    await page.addInitScript(() => {
+      const readPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (success, error, options) => {
+        readPosition(position => { window.applyTestPosition = () => success(position); }, error, options);
+      };
+    });
+  }
   if (controlTime) await page.clock.install();
   await page.goto(`${origin}/FakeMS/`);
   await expect(page.locator('.leaflet-container')).toBeVisible();
@@ -68,13 +76,24 @@ async function mapMenu(page, point, tap, touch) {
   await page.waitForFunction(() => document.body.innerText.includes('MAP ACTION'));
   if (touch) await touch('touchEnd');
   else await page.mouse.up();
-  await expect(page.getByText('MAP ACTION', { exact: true })).toBeVisible();
+  const menu = page.getByRole('group', { name: 'MAP ACTION' });
+  await expect(menu).toBeVisible();
+  return menuChooser(menu, tap);
+}
+
+function menuChooser(menu, tap) {
   return async (label) => {
-    const item = page.getByText(label, { exact: true });
+    const item = menu.getByText(label, { exact: true });
     await expect(item).toBeVisible();
     const { x, y, width, height } = await item.boundingBox();
     await tap(x + width / 2, y + height / 2);
   };
+}
+
+async function sectorOffsets(menu) {
+  const sectors = await Promise.all(['INFO', 'WPT', 'VIEW'].map(label =>
+    menu.getByText(label, { exact: true }).locator('..').boundingBox()));
+  return sectors.map(({ x, y }) => [Math.round(x - sectors[0].x), Math.round(y - sectors[0].y)]);
 }
 
 async function markerAt(marker, point) {
@@ -88,8 +107,9 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   const page = await openPage(t, { width: 1280, height: 800 });
   const creationPoint = { x: 620, y: 565 };
   const choose = await mapMenu(page, creationPoint, (x, y) => page.mouse.click(x, y));
-  await choose('DROP');
+  const mapSectorOffsets = await sectorOffsets(page.getByRole('group', { name: 'MAP ACTION' }));
   await choose('WPT');
+  await choose('NEW');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   const id = await generated.getAttribute('data-entity-id');
@@ -97,7 +117,14 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await markerAt(marker, creationPoint);
   await expect(marker.locator('circle')).toHaveCount(3);
   const panel = page.getByRole('region', { name: /^WP-/ });
-  await panel.getByRole('button', { name: 'Edit' }).click();
+  await marker.click();
+  const menu = page.getByRole('group', { name: await generated.getByText(/^WP-/).innerText(), exact: true });
+  await expect(menu).toBeVisible();
+  await expect(panel).toBeHidden();
+  assert.deepEqual(await sectorOffsets(menu), mapSectorOffsets);
+  const chooseWaypoint = menuChooser(menu, (x, y) => page.mouse.click(x, y));
+  await chooseWaypoint('WPT');
+  await chooseWaypoint('EDIT');
   await panel.getByLabel('Name').fill('Test Delta');
   await panel.getByLabel('Latitude (°)').fill('91');
   await panel.getByRole('button', { name: 'Save waypoint' }).click();
@@ -118,6 +145,12 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await page.mouse.click(destination.x, destination.y);
   await markerAt(marker, destination);
   await expect(details).not.toContainText('34.04025°');
+  await marker.click();
+  const renamedMenu = page.getByRole('group', { name: 'Test Delta', exact: true });
+  const chooseRenamed = menuChooser(renamedMenu, (x, y) => page.mouse.click(x, y));
+  await chooseRenamed('VIEW');
+  await chooseRenamed('CENTER');
+  await markerAt(marker, { x: 640, y: 400 });
   await page.reload();
   await expect(marker).toContainText('Test Delta');
   await markerAt(marker, destination);
@@ -128,7 +161,9 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await details.getByRole('button', { name: 'Delete', exact: true }).click();
   await details.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(marker).toBeVisible();
-  await details.getByRole('button', { name: 'Delete', exact: true }).click();
+  await marker.click();
+  await chooseRenamed('WPT');
+  await chooseRenamed('DELETE');
   await details.getByRole('button', { name: 'Delete waypoint' }).click();
   await expect(marker).toHaveCount(0);
   await page.reload();
@@ -141,10 +176,10 @@ test('touch waypoint drop and move work on a phone-sized viewport', async t => {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   const tap = (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y));
-  const creationPoint = { x: 210, y: 590 };
+  const creationPoint = { x: 98, y: 590 };
   const choose = await mapMenu(page, creationPoint, tap, touch);
-  await choose('DROP');
   await choose('WPT');
+  await choose('NEW');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   const marker = mapMarker(page, await generated.getAttribute('data-entity-id'));
@@ -152,8 +187,15 @@ test('touch waypoint drop and move work on a phone-sized viewport', async t => {
   const label = await generated.getByText(/^WP-[A-F0-9]{5}$/).innerText();
   await page.getByRole('button', { name: 'Close' }).tap();
   await marker.tap();
-  await expect(page.getByRole('region', { name: label })).toContainText('Local waypoint');
-  await page.getByRole('button', { name: 'Move', exact: true }).tap();
+  const menu = page.getByRole('group', { name: label, exact: true });
+  await expect(menu).toBeVisible();
+  const chooseWaypoint = menuChooser(menu, tap);
+  await chooseWaypoint('WPT');
+  if (captureDirectory) {
+    await expect(menu.getByText('MOVE', { exact: true })).toBeVisible();
+    await page.screenshot({ path: join(captureDirectory, 'waypoint-menu-phone.png') });
+  }
+  await chooseWaypoint('MOVE');
   const destination = { x: 288, y: 468 };
   await tap(destination.x, destination.y);
   await markerAt(marker, destination);
@@ -191,8 +233,8 @@ test('palette creates validated static points and map placement compensates for 
 
   const creationPoint = { x: 680, y: 568 };
   const choose = await mapMenu(page, creationPoint, (x, y) => page.mouse.click(x, y));
-  await choose('DROP');
   await choose('WPT');
+  await choose('NEW');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   await markerAt(mapMarker(page, await generated.getAttribute('data-entity-id')), creationPoint);
@@ -212,10 +254,10 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
       if (width === 1280) {
         const choose = await mapMenu(page, { x: 675, y: 605 }, (x, y) => page.mouse.click(x, y));
-        await choose('TRACKS');
-        await choose('SURFACE');
+        await choose('VIEW');
+        await choose('SHOW AIS');
       } else {
-        await runCommand(page, 'AIS', 'AIS', 'OFF');
+        await page.getByRole('button', { name: 'AIS SIM OFF' }).tap();
       }
       const tracks = page.locator('[data-entity-id^="surface-"]');
       await expect(tracks).toHaveCount(4);
@@ -259,6 +301,9 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       const neutral = mapMarker(page, 'surface-201');
       if (hasTouch) await neutral.tap();
       else await neutral.click();
+      await menuChooser(page.getByRole('group', { name: 'SIM 201' }), hasTouch
+        ? (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y))
+        : (x, y) => page.mouse.click(x, y))('INFO');
       const details = page.getByRole('region', { name: 'Surface track 201' });
       await expect(details).toContainText('neutral · Simulated');
       await expect(neutral.locator('rect')).toHaveCount(2);
@@ -267,8 +312,8 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       await expect(neutral.locator('rect')).toHaveCount(1);
       if (width === 1280) {
         const choose = await mapMenu(page, { x: 675, y: 605 }, (x, y) => page.mouse.click(x, y));
-        await choose('TRACKS');
-        await choose('VECTOR');
+        await choose('VIEW');
+        await choose('VECTORS');
         await expect(tracks.locator('line')).toHaveCount(0);
         const initialY = (await neutral.boundingBox()).y;
         await page.clock.runFor(80_000);
@@ -278,4 +323,36 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       await expect(tracks).toHaveCount(0);
     });
   }
+});
+
+test('AIS SIM keeps mock tracks visible after a late GPS fix and shows them in the current pan and zoom', async t => {
+  const page = await openPage(t, { width: 900, height: 700 }, {
+    geolocation: { latitude: 48.39, longitude: -4.49 },
+    delayGeolocation: true,
+  });
+  const off = page.getByRole('button', { name: 'AIS SIM OFF' });
+  const on = page.getByRole('button', { name: 'AIS SIM ON' });
+  const trackIds = ['surface-201', 'surface-202', 'surface-203', 'surface-204'];
+  await off.click();
+  await expect(on).toBeVisible();
+  await page.waitForFunction(() => typeof window.applyTestPosition === 'function');
+  await page.evaluate(() => window.applyTestPosition());
+  await expect(page.getByText(/^N48°/)).toBeVisible();
+  for (const id of trackIds) await expect(mapMarker(page, id)).toBeInViewport({ ratio: 1 });
+  await on.click();
+
+  await page.mouse.move(380, 500);
+  await page.mouse.down();
+  await page.mouse.move(550, 525, { steps: 10 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, -600);
+  await expect.poll(() => page.locator('.leaflet-tile').last().evaluate(tile =>
+    Number(new URL(tile.src).pathname.split('/')[1]))).toBeGreaterThan(9);
+
+  await off.click();
+  await expect(on).toBeVisible();
+  for (const id of trackIds) await expect(mapMarker(page, id)).toBeInViewport({ ratio: 1 });
+  await on.click();
+  await expect(off).toBeVisible();
+  await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
 });
