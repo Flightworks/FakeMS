@@ -55,6 +55,10 @@ function mapMarker(page, id) {
   return page.locator(`.custom-entity-icon:has([data-entity-id="${id}"])`);
 }
 
+function qakToggle(page) {
+  return page.getByRole('button').filter({ has: page.locator('svg.lucide-menu, svg.lucide-x') }).first();
+}
+
 async function runCommand(page, query, label, status) {
   await page.mouse.move(1, 1);
   await page.keyboard.press('Control+k');
@@ -257,7 +261,17 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
         await choose('VIEW');
         await choose('SHOW AIS');
       } else {
-        await page.getByRole('button', { name: 'AIS SIM OFF' }).tap();
+        await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
+        const toggle = qakToggle(page);
+        await toggle.tap();
+        const qak = page.getByRole('group', { name: 'QAK' });
+        await qak.getByRole('button', { name: 'AIS OFF' }).tap();
+        await expect(qak.getByRole('button', { name: 'AIS ON' })).toBeVisible();
+        if (captureDirectory && width === 390) {
+          await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(4);
+          await page.screenshot({ path: join(captureDirectory, 'ais-qak-phone.png') });
+        }
+        await toggle.tap();
       }
       const tracks = page.locator('[data-entity-id^="surface-"]');
       await expect(tracks).toHaveCount(4);
@@ -325,13 +339,16 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
   }
 });
 
-test('AIS SIM keeps mock tracks visible after a late GPS fix and shows them in the current pan and zoom', async t => {
+test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them in the current pan and zoom', async t => {
   const page = await openPage(t, { width: 900, height: 700 }, {
     geolocation: { latitude: 48.39, longitude: -4.49 },
     delayGeolocation: true,
   });
-  const off = page.getByRole('button', { name: 'AIS SIM OFF' });
-  const on = page.getByRole('button', { name: 'AIS SIM ON' });
+  await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
+  await qakToggle(page).click();
+  const qak = page.getByRole('group', { name: 'QAK' });
+  const off = qak.getByRole('button', { name: 'AIS OFF' });
+  const on = qak.getByRole('button', { name: 'AIS ON' });
   const trackIds = ['surface-201', 'surface-202', 'surface-203', 'surface-204'];
   await off.click();
   await expect(on).toBeVisible();

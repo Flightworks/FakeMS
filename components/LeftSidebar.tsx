@@ -112,6 +112,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: Search,
       action: onOpenCommandPalette,
       active: activeCategoryId === 'search'
+    },
+    {
+      id: 'ais',
+      label: 'AIS',
+      subLabel: systems.ais ? 'ON' : 'OFF',
+      icon: Anchor,
+      action: () => toggleSystem('ais'),
+      active: systems.ais
     }
   ];
 
@@ -156,13 +164,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               />
             </div>
           </button>
-          <div className="ml-3">
-            <QuickActionButton label="AIS SIM" subLabel={systems.ais ? 'ON' : 'OFF'} icon={Anchor}
-              active={systems.ais} onClick={() => toggleSystem('ais')} />
-          </div>
         </div>
         <div className="relative flex flex-row items-start gap-2">
-          <div className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
+          <div role="group" aria-label="QAK" aria-hidden={!isOpen} inert={!isOpen} className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
             {menuConfig.map(item => (
               <QuickActionButton key={item.id} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} onClick={() => handleCategoryClick(item)} />
             ))}

@@ -30,7 +30,7 @@ On local points, **WPT → EDIT** changes the name and decimal-degree coordinate
 
 ### Simulated surface tracks
 
-Use **AIS SIM** next to the compass, **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the four fictional contacts in the currently visible map area at the current zoom. The course vector uses screen pixels and follows the map orientation. Use **VIEW → VECTORS** in the empty-map menu or **HMI CFG → HUD → VEC** to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
+Open the left QAK menu and select **AIS** to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu or `AIS` in the Scratchpad. Each activation places the four fictional contacts in the currently visible map area at the current zoom. The course vector uses screen pixels and follows the map orientation. Use **VIEW → VECTORS** in the empty-map menu or **HMI CFG → HUD → VEC** to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
 
 | Code | Display classification | Color |
 | --- | --- | --- |
