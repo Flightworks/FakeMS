@@ -82,8 +82,10 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     await received.click();
     const menu = page.getByRole('group', { name: 'Synthetic waypoint' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByText('COPY WPT', { exact: true })).toBeVisible();
-    await expect(menu.getByText(/^(EDIT|MOVE|DELETE|START ROUTE|ADD STOP)$/)).toHaveCount(0);
+    const waypointSector = await menu.getByText('WPT', { exact: true }).boundingBox();
+    await page.mouse.click(waypointSector.x + waypointSector.width / 2, waypointSector.y + waypointSector.height / 2);
+    await expect(menu.getByText('NEW HERE', { exact: true })).toBeVisible();
+    await expect(menu.getByText(/^(EDIT|MOVE|DELETE)$/)).toHaveCount(0);
     await page.mouse.click(40, 250);
     await expect(menu).toBeHidden();
     await received.focus();

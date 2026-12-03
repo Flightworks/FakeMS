@@ -6,29 +6,6 @@
   color-scheme: normal;
 }
 
-.fakems-map,
-.map-pie-menu {
-  isolation: isolate;
-  -webkit-touch-callout: none;
-}
-
-/* Avoid blending transformed raster tiles and sampling the map behind the pie title. */
-body:has(.map-pie-menu) .fakems-map .leaflet-tile {
-  mix-blend-mode: normal;
-}
-
-.map-pie-menu .backdrop-blur-md {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* The SDK distributes sectors evenly. Leave the unavailable angular slots blank. */
-.map-pie-menu[data-empty-slots~="2"] svg[viewBox="-300 -300 600 600"] > g:nth-of-type(2),
-.map-pie-menu[data-empty-slots~="3"] svg[viewBox="-300 -300 600 600"] > g:nth-of-type(3),
-.map-pie-menu[data-empty-slots~="4"] svg[viewBox="-300 -300 600 600"] > g:nth-of-type(4) {
-  visibility: hidden;
-}
-
 .map-inspector {
   position: absolute;
   z-index: 40;
@@ -39,17 +16,6 @@ body:has(.map-pie-menu) .fakems-map .leaflet-tile {
   overflow: auto;
   color-scheme: dark;
   color: var(--sigma-text);
-  overflow-wrap: anywhere;
-}
-
-.route-build-panel {
-  position: absolute;
-  z-index: 40;
-  top: 4.5rem;
-  right: .5rem;
-  width: min(20rem, calc(100% - 8.5rem));
-  max-height: calc(100% - 11.5rem);
-  overflow: auto;
   overflow-wrap: anywhere;
 }
 
