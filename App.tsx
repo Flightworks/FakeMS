@@ -116,13 +116,13 @@ const App: React.FC = () => {
     ownshipShowCoords: true,
     ownshipShowDetails: true,
     showSpeedVectors: true,
-    stabAutoGndOnPan: false,
+    stabAutoGndOnPan: true,
     stabFreezeHeadingDrop: true,
     stabSnapRecenter: false,
     stabRecenterOnOrientSwitch: false,
     stabAutoRecenterDelay: 0,
-    stabSmoothUnfreeze: false,
-    stabMaintainScreenPosOnOrient: true
+    stabSmoothUnfreeze: true,
+    stabMaintainScreenPosOnOrient: false
   });
 
   const toggleSystem = (sys: keyof SystemStatus) => {
