@@ -2,6 +2,12 @@
  
  All notable changes to this project will be documented in this file.
  
+## [1.5.0] - 2026-12-03
+
+- **Local routes**: Create, rename and edit ordered routes from the **ROUTES** Quick Access Key. Routes are saved in the browser and show a line, true bearing, distance and estimated time for each leg.
+- **Direct-To**: Preview bearing, distance and time to a local waypoint or fictional contact. The guidance line is advisory and the fictional contact can be followed or held at the selected position.
+- **Simulated contacts**: Inspect position and fixture age, classify or hide a fictional track, and pin the map on it with **FOCUS**. Press the **NAV** widget to exit Focus. AIS is a demonstration and is unsuitable for navigation safety.
+
 ## [1.4.2] - 2026-12-02
 ### Added
 - **Local waypoints**: Create a point from the map pie menu or by typing `WPT` in the Scratchpad. You can rename it, edit its coordinates, move it, and delete it after a confirmation. A local point keeps its identity and is saved in this browser. A received point stays read-only.

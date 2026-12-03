@@ -10,12 +10,16 @@ import { CommandPalette } from './components/CommandPalette';
 import { DocumentViewer } from './components/DocumentViewer';
 import { OwnshipPanel, PositionFields, TargetPanel } from './components/InfoPanels';
 import { WaypointPanel } from './components/WaypointPanel';
-import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode } from './types';
+import { RoutePanel } from './components/RoutePanel';
+import { ContactPanel, DirectToPanel } from './components/NavigationPanels';
+import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode, StabMode } from './types';
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
 import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
-import { DENSE_SURFACE_TRACKS, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
+import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
+import { removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
+import { mapOffset } from './utils/navigation';
 
 const DEFAULT_ORIGIN = { lat: 34.0522, lon: -118.2437 };
 
@@ -35,24 +39,33 @@ const INITIAL_ENTITIES: Entity[] = [
   { id: 'en-1', type: EntityType.ENEMY, position: { lat: 34.07, lon: -118.10 }, label: 'HOSTILE 1', heading: 270, targetHeading: 270, speed: 60, targetSpeed: 60, turnRate: 3 },
   // Adding Waypoint routine to ENEMY 2 to test automatic navigation
   { id: 'en-2', type: EntityType.ENEMY, position: { lat: 34.02, lon: -118.12 }, label: 'HOSTILE 2', heading: 320, targetHeading: 320, speed: 180, targetSpeed: 180, turnRate: 5, waypoints: [{ lat: 34.1, lon: -118.2 }, { lat: 34.08, lon: -118.15 }] },
-  ...SYNTHETIC_SURFACE_TRACKS,
 ];
 
 function initialEntities(): Entity[] {
   const dense = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks') === 'dense';
-  return dense ? [...INITIAL_ENTITIES, ...DENSE_SURFACE_TRACKS] : INITIAL_ENTITIES;
+  const fixtures = dense ? [...SYNTHETIC_SURFACE_TRACKS, ...DENSE_SURFACE_TRACKS] : SYNTHETIC_SURFACE_TRACKS;
+  return [...INITIAL_ENTITIES, ...ingestSurfaceFixtures(fixtures, new Date().toISOString())];
 }
 
-type MapInspection = { id: string; action: WaypointAction } | { position: Position };
+type MapInspection = { id: string; action: WaypointAction; classifying?: true } | { position: Position };
+type DirectTo = { kind: 'waypoint'; id: string } | { kind: 'contact'; id: string; fixedPosition?: Position };
+const keepFocus = () => {};
 
 const App: React.FC = () => {
   const [origin, setOrigin] = useState<{ lat: number, lon: number } | null>(DEFAULT_ORIGIN);
   const [ownship, setOwnship] = useState<Entity>(INITIAL_OWNSHIP);
 
   const [ownshipNavMode, setOwnshipNavMode] = useState<NavMode>(NavMode.REAL);
-  const { entities, setEntities } = useSimulation(initialEntities(), ownship, setOwnship, ownshipNavMode);
+  const [startingEntities] = useState(initialEntities);
+  const { entities, setEntities } = useSimulation(startingEntities, ownship, setOwnship, ownshipNavMode);
   const omsWaypoints = useOmsWaypoints();
   const [localWaypoints, setLocalWaypoints] = useLocalWaypoints();
+  const { routes, saveRoutes, storageFailed } = useLocalRoutes();
+  const [routeId, setRouteId] = useState('');
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [directTo, setDirectTo] = useState<DirectTo | null>(null);
+  const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
   const waypoints = useMemo<DisplayWaypoint[]>(() => [
     ...localWaypoints,
     ...omsWaypoints.map(({ id, label, position }) => ({ id, label, position, provenance: 'received' as const })),
@@ -65,15 +78,26 @@ const App: React.FC = () => {
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? null;
+  const displayEntities = useMemo(() => entities.filter(entity => !hiddenTracks.has(entity.id)), [entities, hiddenTracks]);
+  const contacts = systems.ais ? displayEntities.filter(isSurfaceTrack) : [];
+  const focusedContact = contacts.find(track => track.id === focusId);
+  const directContact = directTo?.kind === 'contact' ? contacts.find(track => track.id === directTo.id) : undefined;
+  const directWaypoint = directTo?.kind === 'waypoint' ? localWaypoints.find(point => point.id === directTo.id) : undefined;
+  const destination = directWaypoint?.position ?? (directTo?.kind === 'contact' && directContact
+    ? directTo.fixedPosition ?? directContact.position : undefined);
+  const route = routes.find(item => item.id === routeId);
+  const routePoints = resolveRoute(route, localWaypoints);
+  const routeSegments = route && routePoints.length === route.waypointIds.length && routePoints.length > 1
+    ? [routePoints.map(point => point.position)] : [];
   const selectedWaypoint = waypoints.find(waypoint => waypoint.id === selectedEntityId);
   const movingWaypointId = entityInspection?.action === 'move' && selectedWaypoint?.provenance === 'local'
     ? selectedWaypoint.id : null;
-  const selectedEntity = entities.find(entity => entity.id === selectedEntityId);
+  const selectedEntity = displayEntities.find(entity => entity.id === selectedEntityId);
   const selectedSurfaceTrack = selectedEntity && isSurfaceTrack(selectedEntity) ? selectedEntity : null;
   const commandEntities = useMemo<Entity[]>(() => [
     ...localWaypoints.map(waypoint => ({ ...waypoint, type: EntityType.WAYPOINT })),
-    ...entities.filter(entity => systems.ais || !isSurfaceTrack(entity)),
-  ], [localWaypoints, entities, systems.ais]);
+    ...displayEntities.filter(entity => systems.ais || !isSurfaceTrack(entity)),
+  ], [localWaypoints, displayEntities, systems.ais]);
   const lastOriginRef = useRef<{ lat: number, lon: number }>(INITIAL_OWNSHIP.position);
 
   const [prototypeSettings, setPrototypeSettings] = useState<PrototypeSettings>({
@@ -103,17 +127,50 @@ const App: React.FC = () => {
 
   const toggleSystem = (sys: keyof SystemStatus) => {
     setSystems(prev => ({ ...prev, [sys]: !prev[sys] }));
-    if (sys === 'ais' && selectedSurfaceTrack) setInspection(null);
+    if (sys === 'ais') {
+      setHiddenTracks(new Set());
+      setFocusId(null);
+      setDirectTo(current => current?.kind === 'contact' ? null : current);
+      if (selectedSurfaceTrack) setInspection(null);
+    }
   };
 
   const inspectEntity = (id: string | null, action: WaypointAction = 'details') => {
+    if (id !== null) setRoutesOpen(false);
     setInspection(id === null ? null : { id, action });
   };
 
+  const handleDirectTo = (id: string) => {
+    const waypoint = localWaypoints.find(point => point.id === id);
+    const contact = contacts.find(track => track.id === id);
+    if (waypoint) setDirectTo({ kind: 'waypoint', id });
+    else if (contact) setDirectTo({ kind: 'contact', id, fixedPosition: contact.position });
+    else return;
+    setRoutesOpen(false);
+    setInspection(null);
+  };
+
+  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide') => {
+    if (!contacts.some(track => track.id === id)) return;
+    setRoutesOpen(false);
+    if (action === 'classify') {
+      setInspection({ id, action: 'details', classifying: true });
+    } else if (action === 'focus') {
+      setFocusId(id);
+      setInspection(null);
+    } else {
+      setHiddenTracks(previous => new Set([...previous, id]));
+      setFocusId(previous => previous === id ? null : previous);
+      setDirectTo(previous => previous?.kind === 'contact' && previous.id === id ? null : previous);
+      setInspection(previous => previous && 'id' in previous && previous.id === id ? null : previous);
+    }
+  };
+
   const placeSurfaceTracks = useCallback((positions: ReadonlyMap<string, Position>) => {
+    const observedAt = new Date().toISOString();
     setEntities(previous => previous.map(entity => {
       const position = positions.get(entity.id);
-      return position && isSurfaceTrack(entity) ? { ...entity, position } : entity;
+      return position && isSurfaceTrack(entity) ? { ...entity, position, observedAt } : entity;
     }));
   }, [setEntities]);
 
@@ -125,6 +182,7 @@ const App: React.FC = () => {
     const suffix = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     const waypoint: LocalWaypoint = { id: `wp-${suffix}`, label: label ?? `WP-${suffix.slice(0, 5).toUpperCase()}`, position, provenance: 'local' };
     setLocalWaypoints(previous => [...previous, waypoint]);
+    setRoutesOpen(false);
     setInspection({ id: waypoint.id, action: 'details' });
   }, [setLocalWaypoints]);
 
@@ -147,6 +205,8 @@ const App: React.FC = () => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && movingWaypointId && !commandPaletteOpen) {
         setInspection({ id: movingWaypointId, action: 'details' });
+      } else if (e.key === 'Escape' && !commandPaletteOpen && focusId) {
+        setFocusId(null);
       }
       // Toggle on Space, Backslash, or Ctrl+K
       if ((e.key === ' ' || e.key === '\\' || (e.ctrlKey && e.key === 'k')) && !commandPaletteOpen) {
@@ -159,7 +219,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [commandPaletteOpen, movingWaypointId]);
+  }, [commandPaletteOpen, movingWaypointId, focusId]);
 
   const navModeRef = useRef(ownshipNavMode);
   useEffect(() => { navModeRef.current = ownshipNavMode; }, [ownshipNavMode]);
@@ -246,26 +306,33 @@ const App: React.FC = () => {
       >
         {origin && (
           <MapDisplay
-            ownship={ownship} origin={origin} entities={entities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
+            ownship={ownship} origin={origin} entities={displayEntities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
             waypoints={waypoints}
             onCreateWaypoint={createWaypoint}
             onPlaceWaypoint={movingWaypointId ? placeWaypoint : undefined}
             onToggleSurfaceTracks={() => toggleSystem('ais')}
             onPlaceSurfaceTracks={placeSurfaceTracks}
-            onInspectPosition={position => setInspection({ position })}
+            onInspectPosition={position => { setRoutesOpen(false); setInspection({ position }); }}
             onWaypointAction={inspectEntity}
+            onDirectTo={handleDirectTo}
+            onContactAction={handleContactAction}
+            routeSegments={routeSegments}
+            guidancePosition={destination}
             onZoom={(val) => setZoomLevel(Math.min(Math.max(val, 0.0001), 5))}
-            panOffset={panOffset} onPan={handleManualPan}
+            panOffset={focusedContact
+              ? mapOffset(stabMode === StabMode.GND && groundAnchor ? groundAnchor : ownship.position, focusedContact.position)
+              : panOffset}
+            onPan={focusedContact ? keepFocus : handleManualPan}
             selectedEntityId={selectedEntityId} onSelectEntity={inspectEntity}
             gestureSettings={prototypeSettings}
             setGestureSettings={setPrototypeSettings}
             onMapDrop={handleDropCommand}
             stabMode={stabMode}
-            setStabMode={handleSetStabMode}
+            setStabMode={focusedContact ? keepFocus : handleSetStabMode}
             frozenHeading={frozenHeading}
-            onResetStab={handleResetStab}
+            onResetStab={() => { setFocusId(null); handleResetStab(); }}
             groundAnchor={groundAnchor}
-            onGhostEvent={handleGhostEvent}
+            onGhostEvent={focusedContact ? undefined : handleGhostEvent}
           />
         )}
       </div>
@@ -276,6 +343,7 @@ const App: React.FC = () => {
           isOpen={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)}
           gestureSettings={prototypeSettings} setGestureSettings={setPrototypeSettings}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenRoutes={() => { setInspection(null); setRoutesOpen(true); setSidebarOpen(false); }}
           ownship={ownship}
           stabMode={stabMode}
           setStabMode={handleSetStabMode}
@@ -310,6 +378,8 @@ const App: React.FC = () => {
           setOwnship={setOwnship}
           gestureSettings={prototypeSettings}
           setGestureSettings={setPrototypeSettings}
+          focusLabel={focusedContact?.label}
+          onExitFocus={() => setFocusId(null)}
         />
       </div>
 
@@ -325,17 +395,36 @@ const App: React.FC = () => {
         <WaypointPanel key={selectedWaypoint.id} waypoint={selectedWaypoint} mode={entityInspection.action}
           onClose={() => setInspection(null)} onModeChange={mode => inspectEntity(selectedWaypoint.id, mode)}
           onSave={(label, position) => updateWaypoint(selectedWaypoint.id, { label, position })}
+          onDirectTo={() => handleDirectTo(selectedWaypoint.id)}
           onDelete={() => {
             setLocalWaypoints(previous => previous.filter(waypoint => waypoint.id !== selectedWaypoint.id));
+            const nextRoutes = removeWaypointFromRoutes(routes, selectedWaypoint.id);
+            if (nextRoutes.some((item, index) => item !== routes[index])) saveRoutes(nextRoutes);
+            setDirectTo(previous => previous?.kind === 'waypoint' && previous.id === selectedWaypoint.id ? null : previous);
             setInspection(null);
           }} />
       )}
       {systems.ais && selectedSurfaceTrack && (
-        <SigmaPanel title={`Surface track ${selectedSurfaceTrack.trackNumber}`} className="map-inspector">
-          <p className="mb-2 text-sm text-slate-300 capitalize">{selectedSurfaceTrack.classification} · Simulated</p>
-          <p className="mb-3 font-mono text-sm">{selectedSurfaceTrack.speed} kt · {Math.round(selectedSurfaceTrack.heading)}° true</p>
-          <SigmaButton onClick={() => setInspection(null)}>Close</SigmaButton>
-        </SigmaPanel>
+        <ContactPanel key={selectedSurfaceTrack.id} track={selectedSurfaceTrack} classifying={entityInspection?.classifying === true}
+          onClose={() => setInspection(null)}
+          onClassify={classification => setEntities(previous => previous.map(entity =>
+            isSurfaceTrack(entity) && entity.id === selectedSurfaceTrack.id ? { ...entity, classification } : entity))}
+          onDirectTo={() => handleDirectTo(selectedSurfaceTrack.id)}
+          onFocus={() => handleContactAction(selectedSurfaceTrack.id, 'focus')}
+          onHide={() => handleContactAction(selectedSurfaceTrack.id, 'hide')} />
+      )}
+      {routesOpen && <RoutePanel routes={routes} selected={route} waypoints={localWaypoints}
+        speed={ownship.speed ?? 0} storageFailed={storageFailed} onSelect={setRouteId}
+        onSave={saveRoutes} onClose={() => setRoutesOpen(false)} />}
+      {directTo && destination && !routesOpen && !inspection && (
+        <DirectToPanel label={directWaypoint?.label ?? directContact?.label ?? ''} origin={ownship.position}
+          destination={destination} speed={ownship.speed ?? 0}
+          following={directTo.kind === 'contact' ? !directTo.fixedPosition : undefined}
+          onFollow={() => {
+            if (directTo.kind === 'contact' && directContact) {
+              setDirectTo({ ...directTo, fixedPosition: directTo.fixedPosition ? undefined : directContact.position });
+            }
+          }} onCancel={() => setDirectTo(null)} />
       )}
       {inspection && 'position' in inspection && (
         <SigmaPanel title="Map position" className="map-inspector">

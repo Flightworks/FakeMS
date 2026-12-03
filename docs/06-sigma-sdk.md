@@ -1,6 +1,6 @@
 # SIGMA SDK adoption
 
-The FakeMS interface determines the behavior of the shared stabilized map, pie menu, compact controls and scratchpad palette introduced in this adoption. FakeMS supplies its existing layout, basemap, symbols, command registry, simulation, labels and action callbacks. It keeps the existing application version and history key.
+The FakeMS interface determines the behavior of the shared stabilized map, pie menu, compact controls and scratchpad palette introduced in this adoption. FakeMS supplies its layout, basemap, symbols, command registry, simulation, labels and action callbacks.
 
 ## Build and verify
 
@@ -39,5 +39,17 @@ Chromium 156 exercised mouse, keyboard and emulated touch with external requests
 | Display (HMI-03, 08, 11, 12) | Selected and unselected captures at 390 × 844, 1024 × 768 and 1280 × 800. Number and speed labels fit without overlap between the four fixtures. At 390 px, the 28 kt vector stays in view with the chosen scale. It would extend past the left edge at the proposed scale. The AIS Quick Access Key also surfaced all four fixtures after simulated GPS, pan and zoom. Permanent Widget and Quick Access Key hit areas are at least 44 CSS px. A 12-contact set checks that overlapping labels are removed. |
 
 The symbol size, the 1.5 CSS px/kt vector and the overlap rule still need a look on a real tablet, with gloves and vibration. The emulated tests do not measure physical vector length. Overlap declutter for track labels, and a pie-menu center of at least 44 CSS px, are candidates to promote into the SDK later. Classification colors stay a FakeMS display choice.
+
+### Standards alignment records for 1.5.0
+
+Demonstration, conformity not established. The application starts with local state. The AIS layer uses fictional fixtures and is unsuitable for navigation safety. The v1 SDK accepts synthetic provenance.
+
+| Function | Reference | Correspondence | Decision | Rationale | Verification |
+| --- | --- | --- | --- | --- | --- |
+| Read-only received waypoint | OMS 2.5 / UCI 2.6 scoped `OpPoint` demonstration | Stable SDK ID, WGS84 decimal degrees and event time. The SDK maps demonstration OWP ingress to `sigma.plot.upsert.v1`. | Reuse the packaged contract and receive service | Preserve RX ownership and the existing opt-in exchange. | Local OWP browser regression checks RX, updates and stale rejection. |
+| Synthetic AIS fixture ingress | OMS 2.5 / UCI 2.6, surface mapping unverified for the pinned archives | Provisional `ais-vessel` with synthetic identifier, WGS84 position, true course, knots and observation time. Display classification remains local. | Reuse the pinned validator and in-process `sigma-interop` on `sigma.plot.upsert.v1` | Use the shared profile at the fixture boundary without defining another exchange schema. | Example parsing and local delivery tests. Non-synthetic provenance and invalid values are rejected. |
+| Route editing, geometry and leg estimates | Not found / unverified | Ordered references to browser-owned waypoint IDs, true degrees, nautical miles and estimated minutes. | Keep route state local to FakeMS | Route preferences and editing are application behaviors. | Unit checks for order and validation, browser checks for persistence and route line. |
+| Contact inspection, classification, hiding, Direct-To and Focus | Not found / unverified | Local view state for existing contacts, bearing and distance math, and a visual map pin. | Keep application state local | The display conventions can be evaluated before publishing a contract. | Browser checks for classification, guidance, follow, focus and exit. |
+| Live AIS provider | Not verified | The pinned profile requires synthetic provenance. | Leave the provider outside this demonstration | Real provenance cannot be represented accurately by these archives. The demonstration uses fictional contacts for tracking and guidance. | Parser test rejects non-synthetic provenance, browser tests run with external requests blocked. |
 
 For package refreshes, build and pack the workspace packages from the corresponding [SIGMA source](https://github.com/Flightworks/Sigma), update the archives and lockfile together, and repeat the browser comparison. Keep the SDK package contracts and agent instructions available at the version used. [SDK guide](https://github.com/Flightworks/Sigma/blob/main/docs/SDK.md) · [HMI Guidelines](https://github.com/Flightworks/Sigma/blob/main/docs/HMI.md)

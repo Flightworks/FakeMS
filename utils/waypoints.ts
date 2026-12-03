@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isGeoPosition } from '@flightworks/sigma-contracts';
 import type { Position } from '../types';
 
 export interface LocalWaypoint {
@@ -36,8 +37,7 @@ function isLocalWaypoint(value: unknown): value is LocalWaypoint {
   return waypoint.provenance === 'local' && typeof waypoint.id === 'string' && waypoint.id.startsWith('wp-')
     && typeof waypoint.label === 'string' && waypoint.label.trim().length > 0
     && waypoint.label.length <= MAX_WAYPOINT_LABEL_LENGTH
-    && typeof waypoint.position?.lat === 'number' && Math.abs(waypoint.position.lat) <= 90
-    && typeof waypoint.position?.lon === 'number' && Math.abs(waypoint.position.lon) <= 180;
+    && isGeoPosition(waypoint.position);
 }
 
 function loadWaypoints(): LocalWaypoint[] {
