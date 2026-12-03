@@ -4,7 +4,7 @@ import { MapMode, SystemStatus, PrototypeSettings, Entity, StabMode } from '../t
 import packageData from '../package.json';
 import changelogRaw from '../CHANGELOG.md?raw';
 import {
-  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair, Anchor
+  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair, Anchor, Route
 } from 'lucide-react';
 
 interface LeftSidebarProps {
@@ -18,6 +18,7 @@ interface LeftSidebarProps {
   gestureSettings: PrototypeSettings;
   setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
   onOpenCommandPalette: () => void;
+  onOpenRoutes?: () => void;
   ownship: Entity;
   stabMode: StabMode;
   setStabMode: (m: StabMode) => void;
@@ -66,7 +67,7 @@ const ParameterHelper: React.FC<{ activeCategory: QakOption | undefined }> = ({ 
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   mapMode, setMapMode, toggleLayer, systems, toggleSystem, isOpen, onToggle,
-  gestureSettings, setGestureSettings, onOpenCommandPalette, ownship,
+  gestureSettings, setGestureSettings, onOpenCommandPalette, onOpenRoutes, ownship,
   stabMode, setStabMode, onResetStab
 }) => {
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
@@ -120,6 +121,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       icon: Anchor,
       action: () => toggleSystem('ais'),
       active: systems.ais
+    },
+    {
+      id: 'routes',
+      label: 'ROUTES',
+      icon: Route,
+      action: onOpenRoutes
     }
   ];
 

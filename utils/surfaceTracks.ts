@@ -1,4 +1,6 @@
 import type { Map as LeafletMap } from 'leaflet';
+import { createPlotEvent, isPlot, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
+import { createLocalPlotBus } from '@flightworks/sigma-interop';
 import { EntityType, type Entity, type Position } from '../types';
 import { mapPositionAtClientPoint } from './mapPosition';
 
@@ -10,6 +12,7 @@ export interface SurfaceTrack extends Entity {
   classification: SurfaceClassification;
   heading: number;
   speed: number;
+  observedAt?: string;
 }
 
 export function isSurfaceTrack(entity: Entity): entity is SurfaceTrack {
@@ -74,6 +77,43 @@ export const DENSE_SURFACE_TRACKS: SurfaceTrack[] = Array.from({ length: 8 }, (_
     speed: clustered ? 0 : 6 + index * 2,
   };
 });
+
+type SyntheticAisPlot = Extract<Plot, { kind: 'ais-vessel' }>;
+
+export function parseSyntheticAisPlot(value: unknown): SyntheticAisPlot | null {
+  return isPlot(value) && value.kind === 'ais-vessel' && value.source === 'synthetic' ? value : null;
+}
+
+/** Boundary between the local fictional fixture producer and the simulation state. */
+export function ingestSurfaceFixtures(fixtures: readonly SurfaceTrack[], observedAt: string): SurfaceTrack[] {
+  const displayById = new Map(fixtures.map(track => [track.id, track]));
+  const tracks: SurfaceTrack[] = [];
+  const bus = createLocalPlotBus();
+  const unsubscribe = bus.subscribe(PLOT_TOPIC, ({ plot }) => {
+    const vessel = parseSyntheticAisPlot(plot);
+    const display = vessel && displayById.get(vessel.id);
+    if (vessel && display) tracks.push({
+      ...display,
+      label: vessel.label,
+      position: vessel.position,
+      heading: vessel.courseDeg,
+      speed: vessel.speedKt,
+      observedAt: vessel.observedAt,
+    });
+  });
+  try {
+    for (const track of fixtures) {
+      bus.publish(createPlotEvent({
+        kind: 'ais-vessel', source: 'synthetic', id: track.id, label: track.label,
+        position: track.position, mmsi: String(track.trackNumber).padStart(9, '0'),
+        courseDeg: track.heading, speedKt: track.speed, observedAt,
+      }, track.id, observedAt));
+    }
+  } finally {
+    unsubscribe();
+  }
+  return tracks;
+}
 
 /** Viewport offsets for the contacts enabled with AIS. Four contacts keep the corner layout. */
 export function surfaceScreenOffsets(width: number, height: number, count: number): { x: number; y: number }[] {

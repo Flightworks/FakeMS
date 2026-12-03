@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { TileLayer, Marker, useMap } from 'react-leaflet';
+import { TileLayer, Marker, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { EntityType, StabMode, type Entity, type Position, type PrototypeSettings, type SystemStatus } from '../types';
@@ -8,7 +8,7 @@ import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './
 import { PieMenu, type PieMenuOption, type PieMenuProps } from '@flightworks/sigma-ui/pie-menu';
 import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type StabilizedMapProps } from '@flightworks/sigma-map/stabilized';
 import type { DisplayWaypoint, WaypointAction } from '../utils/waypoints';
-import { EARTH_RADIUS } from '../utils/geo';
+import { linePositions, mapOffset } from '../utils/navigation';
 import { mapPositionAtClientPoint } from '../utils/mapPosition';
 import { amplifierVisibility, isSurfaceTrack, surfaceTrackPositions, type AmplifierVisibility, type SurfaceTrack } from '../utils/surfaceTracks';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
@@ -41,6 +41,10 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onPlaceSurfaceTracks: (positions: ReadonlyMap<string, Position>) => void;
   onInspectPosition: (position: Position) => void;
   onWaypointAction: (id: string, action: WaypointAction) => void;
+  onDirectTo?: (id: string) => void;
+  onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide') => void;
+  routeSegments?: Position[][];
+  guidancePosition?: Position;
   systems: SystemStatus;
   selectedEntityId: string | null;
   gestureSettings: PrototypeSettings;
@@ -137,6 +141,7 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 export const MapDisplay: React.FC<MapDisplayProps> = ({
   ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
+  onDirectTo, onContactAction, routeSegments = [], guidancePosition,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, ...view
 }) => {
   const mapRef = useRef<L.Map | null>(null);
@@ -182,17 +187,14 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   const centerMap = (position: Position) => {
     const base = view.stabMode === StabMode.GND && view.groundAnchor ? view.groundAnchor : ownship.position;
-    const metersPerDegree = EARTH_RADIUS * Math.PI / 180;
-    const longitudeDelta = ((position.lon - base.lon + 540) % 360) - 180;
-    view.onPan({
-      x: longitudeDelta * metersPerDegree * Math.cos(base.lat * Math.PI / 180),
-      y: (position.lat - base.lat) * metersPerDegree,
-    });
+    view.onPan(mapOffset(base, position));
   };
 
   const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint): PieMenuOption[] => {
     const ownshipMenu = subject?.id === ownship.id;
-    const waypointOptions: PieMenuOption[] = subject && 'provenance' in subject && subject.provenance === 'local'
+    const localWaypoint = subject && 'provenance' in subject && subject.provenance === 'local';
+    const contact = subject && 'type' in subject && isSurfaceTrack(subject);
+    const waypointOptions: PieMenuOption[] = localWaypoint
       ? [
           { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
           { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
@@ -215,11 +217,22 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
       },
     ];
+    if ((localWaypoint || contact) && onDirectTo) {
+      viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
+    }
+    if (contact && onContactAction) {
+      viewOptions.push(
+        { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
+        { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
+      );
+    }
 
     // The order fixes the angle of each category in all contexts.
     return [
       { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
-      { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      contact && onContactAction
+        ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }] }
+        : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
       { label: 'VIEW', icon: Eye, subOptions: viewOptions },
     ];
   };
@@ -274,6 +287,10 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           return (
           <>
             <MapReference mapRef={mapRef} />
+            {routeSegments.map((points, index) => <Polyline key={index} interactive={false}
+              positions={linePositions(points, ownship.position.lon)} pathOptions={{ color: '#67e8f9', weight: 3 }} />)}
+            {guidancePosition && <Polyline interactive={false} positions={linePositions([ownship.position, guidancePosition], ownship.position.lon)}
+              pathOptions={{ color: '#fbbf24', weight: 3, dashArray: '8 6' }} />}
             <Marker
               position={[ownship.position.lat, ownship.position.lon]}
               icon={createEntityIcon(ownship, rotation, selectedEntityId === ownship.id)}

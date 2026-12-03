@@ -28,6 +28,12 @@ Tap a point to open its radial menu. Choose **INFO** for details or **VIEW → C
 
 On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
 
+### Routes and Direct-To
+
+Open the left QAK menu and select **ROUTES**. Create a route, give it a name and add local waypoints in order. **Up** and **Down** reorder the selected entries. **Remove** detaches a stop from the route. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references.
+
+The selected route is traced in cyan on the map. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the displayed speed. Choose **VIEW → DIRECT-TO** on a local waypoint or fictional contact for an amber guidance line. For a fictional contact, **Follow simulated contact** switches the line between the selected position and the updated simulated position. **Cancel Direct-To** clears the line. These are demonstration estimates and are unsuitable for navigation safety.
+
 ### Simulated surface tracks
 
 Open the left bar and select the **AIS** Quick Access Key to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?tracks=dense`.
@@ -49,7 +55,7 @@ The codes and colors are experimental FakeMS display conventions. See the [SIGMA
 
 Two names used in this prototype:
 
-*   **Quick Access Keys** (QAK) are the buttons on the left bar. The code is `components/LeftSidebar.tsx`. The menu key and the compass are always visible. Opening the menu shows the group labeled Quick Access Keys: **STAB**, **VER**, **FIND** and **AIS**.
+*   **Quick Access Keys** (QAK) are the buttons on the left bar. The code is `components/LeftSidebar.tsx`. The menu key and the compass are always visible. Opening the menu shows **STAB**, **VER**, **FIND**, **AIS** and **ROUTES**.
 *   A **Permanent Widget** (PW) is a button on the top bar. The code is `components/TopSystemBar.tsx`. The buttons are **NAV**, **STABLN** and **HMI**. The clock beside them is a readout, not a Permanent Widget.
 
 The pie menu is for the thing under your finger. The Scratchpad is the typed fallback for the same actions, not the only way to reach them. A second path is kept only when the hand is already somewhere else, or when the second step is the form or the confirmation. Delete is the only waypoint action that asks you to confirm. Setup that is not time-critical (gesture timing, glow, map dim) stays in the **HMI** Permanent Widget.
@@ -64,6 +70,11 @@ Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. A
 | Delete a local waypoint | Pie menu: **WPT → DELETE**, then confirm | **Delete** inside the inspector, then confirm |
 | Read a received waypoint | Pie menu: **INFO** | The inspector is read-only. **WPT → NEW HERE** makes a separate local point |
 | Show or hide simulated tracks | Quick Access Key **AIS** | Pie menu **VIEW → SHOW AIS** / **HIDE AIS** while your hand is on the map. Scratchpad `AIS` |
+| Create, edit or show a local route | Quick Access Key **ROUTES** | Route panel shows order, leg estimates and delete confirmation |
+| Inspect or classify a simulated contact | Pie menu **INFO** or **TRACK → CLASSIFY** | Inspect by keyboard from the marker |
+| Direct-To | Pie menu **VIEW → DIRECT-TO** on a local waypoint or simulated contact | Inspector action. Cancel and follow options are in the Direct-To panel |
+| Pin the map to a simulated contact | Pie menu **VIEW → FOCUS** | **NAV** shows **FOCUS** and exits it when pressed. Escape also exits |
+| Hide a simulated contact | Pie menu **VIEW → HIDE** | Inspector action. Toggle the AIS layer off and on to restore hidden contacts |
 | Speed vectors | Pie menu **VIEW → VECTORS** | Permanent Widget **HMI → HUD → VEC** |
 | Ownship declutter | Pie menu **VIEW → DET** | Permanent Widget **HMI → HUD → DET**. Scratchpad `DET` |
 | North-up or heading-up | Compass on the left bar | Scratchpad `North Up` or `Heading Up` |
@@ -78,7 +89,7 @@ Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. A
 
 The Pie Menu is a fast way to perform actions without looking for tiny buttons.
 
-Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO**, **WPT** and **VIEW** occupy the same sectors in every menu. **INFO** shows details, **WPT** groups waypoint actions, and **VIEW** groups map display actions. The available actions depend on what you pressed.
+Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO** shows details in the same sector, and **VIEW** groups map display and guidance actions. The middle sector contains **WPT** for waypoint actions or **TRACK** for fictional contact classification. A contact inspector shows the number, classification, WGS84 position, true course, speed and time since the fixture was placed.
 
 Tap the sector you want, then tap its action if a second ring appears. You can also slide to an action and release.
 
@@ -105,7 +116,7 @@ Each choice in an open panel is a 44 CSS px target and shows its meaning on the 
 
 `components/LeftSidebar.tsx` is the left bar.
 
-*   The menu key opens the Quick Access Keys: **STAB**, **VER**, **FIND** and **AIS**.
+*   The menu key opens the Quick Access Keys: **STAB**, **VER**, **FIND**, **AIS** and **ROUTES**.
 *   The compass beside the menu key switches North-up and Heading-up. It is always visible.
 *   **FIND** opens the Scratchpad. **VER** opens the changelog. **AIS** shows the fictional surface tracks.
 

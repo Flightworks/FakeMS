@@ -23,7 +23,8 @@ vi.mock('lucide-react', () => ({
   Info: () => <div data-testid="icon-info" />,
   BookOpen: () => <div data-testid="icon-book-open" />,
   Crosshair: () => <div data-testid="icon-crosshair" />,
-  Anchor: () => <div />
+  Anchor: () => <div />,
+  Route: () => <div />
 }));
 
 describe('LeftSidebar Component', () => {

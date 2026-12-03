@@ -13,6 +13,8 @@ interface TopSystemBarProps {
   setOwnship: React.Dispatch<React.SetStateAction<Entity>>;
   gestureSettings: PrototypeSettings;
   setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
+  focusLabel?: string;
+  onExitFocus?: () => void;
 }
 
 const StatusBlock = ({
@@ -313,17 +315,21 @@ const HmiToolbox = ({ gestureSettings, setGestureSettings, onClose }: {
 };
 
 // ── SIM CONTROL WIDGET ────────────────────────────────────────────────────────
-const SimControlWidget = ({ navMode, onToggle, isOpen }: {
+const SimControlWidget = ({ navMode, onToggle, isOpen, focusLabel, onExitFocus }: {
   navMode: NavMode;
   onToggle: () => void;
   isOpen: boolean;
+  focusLabel?: string;
+  onExitFocus?: () => void;
 }) => {
   return (
     <div className="relative">
-      <button type="button" onClick={onToggle} className="cursor-pointer border-0 bg-transparent p-0 transition-transform active:scale-95">
+      <button type="button" onClick={focusLabel ? onExitFocus : onToggle}
+        aria-label={focusLabel ? `NAV Focus ${focusLabel}. Exit focus` : undefined}
+        className="cursor-pointer border-0 bg-transparent p-0 transition-transform active:scale-95">
         <StatusBlock
           label="NAV"
-          value={navMode === NavMode.SIM ? 'SIM ⚠' : 'REAL'}
+          value={focusLabel ? 'FOCUS' : navMode === NavMode.SIM ? 'SIM ⚠' : 'REAL'}
           status={navMode === NavMode.SIM ? 'warning' : 'active'}
         />
       </button>
@@ -511,7 +517,7 @@ const SimToolbox = ({ navMode, setNavMode, ownship, setOwnship, onClose }: {
 
 // ── MAIN TOP SYSTEM BAR ────────────────────────────────────────────────────────
 export const TopSystemBar: React.FC<TopSystemBarProps> = ({
-  systems, navMode, setNavMode, ownship, setOwnship, gestureSettings, setGestureSettings
+  systems, navMode, setNavMode, ownship, setOwnship, gestureSettings, setGestureSettings, focusLabel, onExitFocus
 }) => {
   const [openToolboxes, setOpenToolboxes] = useState<Set<string>>(new Set());
   const stopProp = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -547,6 +553,8 @@ export const TopSystemBar: React.FC<TopSystemBarProps> = ({
             <SimControlWidget
               navMode={navMode}
               isOpen={isSimOpen}
+              focusLabel={focusLabel}
+              onExitFocus={onExitFocus}
               onToggle={() => toggleToolbox('sim')}
             />
 

@@ -426,3 +426,84 @@ test('a denser synthetic set hides overlapping amplifiers and keeps the selected
   await expect(clustered.getByText('0 kt', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Surface track 308' })).toContainText('Simulated');
 });
+
+test('local routes, Direct-To and simulated contact focus share the map without an external feed', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 });
+  const openRoutes = async () => {
+    await qakToggle(page).click();
+    await page.getByRole('button', { name: 'ROUTES', exact: true }).click();
+  };
+  await openRoutes();
+  const routes = page.getByRole('region', { name: 'Routes', exact: true });
+  const createRoute = routes.getByRole('button', { name: 'New route' });
+  const target = await createRoute.boundingBox();
+  assert.ok(target.width >= 44 && target.height >= 44);
+  await createRoute.click();
+  const routeName = routes.getByLabel('Route name', { exact: true });
+  assert.ok((await routeName.boundingBox()).height >= 48);
+  await routeName.fill('Demo loop');
+  await routes.getByRole('button', { name: 'Rename route' }).click();
+  for (const id of ['wp-1', 'wp-2']) {
+    await routes.getByLabel('Local waypoint').selectOption(id);
+    await routes.getByRole('button', { name: 'Add waypoint' }).click();
+  }
+  const stops = routes.getByRole('list', { name: 'Route waypoints' }).getByRole('listitem');
+  await expect(stops.nth(1)).toContainText(' NM · ETA ');
+  await stops.nth(1).getByRole('button', { name: 'Up' }).click();
+  await expect(stops.first()).toContainText('BRAVO');
+  await expect(page.locator('path[stroke="#67e8f9"]')).toBeVisible();
+  await page.reload();
+  await openRoutes();
+  await routes.getByLabel('Route shown on map').selectOption({ label: 'Demo loop' });
+  await expect(stops.first()).toContainText('BRAVO');
+  await routes.getByRole('button', { name: 'Delete route', exact: true }).click();
+  await routes.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(stops).toHaveCount(2);
+  await routes.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const waypoint = mapMarker(page, 'wp-1');
+  await waypoint.focus();
+  await waypoint.press('Enter');
+  await page.getByRole('region', { name: 'G01', exact: true }).getByRole('button', { name: 'Direct-To' }).click();
+  const direct = page.getByRole('region', { name: 'Direct-To' });
+  await expect(direct).toContainText('G01');
+  await expect(page.locator('path[stroke="#fbbf24"]')).toBeVisible();
+  await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
+
+  await runCommand(page, 'AIS', 'AIS', 'OFF');
+  const contact = mapMarker(page, 'surface-201');
+  await contact.click();
+  const menu = page.getByRole('group', { name: 'SIM 201', exact: true });
+  const choose = menuChooser(menu, (x, y) => page.mouse.click(x, y));
+  await choose('TRACK');
+  await choose('CLASSIFY');
+  const inspector = page.getByRole('region', { name: 'Surface track 201' });
+  await inspector.getByLabel('Classification').selectOption('suspect');
+  await expect(inspector).toContainText('suspect · Simulated');
+  await expect(inspector.getByText(/^Fixture age/)).toBeVisible();
+  await inspector.getByRole('button', { name: 'Direct-To' }).click();
+  const follow = direct.getByRole('button', { name: 'Follow simulated contact' });
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
+  await contact.click();
+  await choose('VIEW');
+  await choose('FOCUS');
+  const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
+  await expect(nav).toBeVisible();
+  await markerAt(contact, { x: 640, y: 400 });
+  await nav.click();
+  await expect(nav).toHaveCount(0);
+  await contact.click();
+  await choose('VIEW');
+  await choose('HIDE');
+  await expect(contact).toHaveCount(0);
+
+  await openRoutes();
+  await stops.nth(1).getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(stops).toHaveCount(1);
+  await expect(page.locator('path[stroke="#67e8f9"]')).toHaveCount(0);
+  await routes.getByRole('button', { name: 'Delete route', exact: true }).click();
+  await routes.getByRole('button', { name: 'Confirm route deletion' }).click();
+  await expect(routes.getByLabel('Route shown on map')).toHaveCount(0);
+});
