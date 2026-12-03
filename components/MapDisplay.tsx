@@ -8,13 +8,12 @@ import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './
 import { PieMenu, type PieMenuOption, type PieMenuProps } from '@flightworks/sigma-ui/pie-menu';
 import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type StabilizedMapProps } from '@flightworks/sigma-map/stabilized';
 import type { DisplayWaypoint, WaypointAction } from '../utils/waypoints';
-import type { RouteStop } from '../utils/routes';
 import { linePositions, mapOffset } from '../utils/navigation';
 import { mapPositionAtClientPoint } from '../utils/mapPosition';
 import { amplifierVisibility, isSurfaceTrack, surfaceTrackPositions, type AmplifierVisibility, type SurfaceTrack } from '../utils/surfaceTracks';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
 import {
-  Crosshair, EyeOff, Focus, Info, MapPin, Move, Navigation, Pencil, Route, Trash2
+  Anchor, ArrowLeftRight, Crosshair, Eye, Info, ListFilter, MapPin, Move, Pencil, Trash2
 } from 'lucide-react';
 
 // Fix Leaflet's default icon path issues
@@ -38,19 +37,18 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   waypoints: readonly DisplayWaypoint[];
   onCreateWaypoint: (position: Position) => void;
   onPlaceWaypoint?: (position: Position) => void;
+  onToggleSurfaceTracks: () => void;
   onPlaceSurfaceTracks: (positions: ReadonlyMap<string, Position>) => void;
   onInspectPosition: (position: Position) => void;
   onWaypointAction: (id: string, action: WaypointAction) => void;
-  onDirectTo?: (target: string | Position) => void;
+  onDirectTo?: (id: string) => void;
   onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide') => void;
-  onRouteStop?: (stop: RouteStop) => void;
-  routeSelected?: boolean;
-  buildingRoute?: boolean;
   routeSegments?: Position[][];
   guidancePosition?: Position;
   systems: SystemStatus;
   selectedEntityId: string | null;
   gestureSettings: PrototypeSettings;
+  setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
 }
 
 function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
@@ -62,17 +60,11 @@ function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
   return null;
 }
 
-type MapPieMenuProps = Omit<PieMenuProps, 'options'> & { options: (PieMenuOption | null)[] };
-
-const emptySector: PieMenuOption = { label: '', icon: () => null };
-
-function MapPieMenu({ options, ...props }: MapPieMenuProps) {
+function MapPieMenu(props: PieMenuProps) {
   // The SDK fans the sectors toward the upper left and puts the title above them.
   const { innerWidth: width, innerHeight: height } = window;
   const x = Math.min(Math.max(props.x, Math.min(182, width / 2)), Math.max(width - 144, width / 2));
-  const bottom = options.some(option => option?.subOptions) ? 160 : 96;
-  const y = Math.min(Math.max(props.y, Math.min(208, height / 2)), Math.max(height - bottom, height / 2));
-  const emptySlots = options.flatMap((option, index) => option ? [] : [index + 1]).join(' ');
+  const y = Math.min(Math.max(props.y, Math.min(208, height / 2)), Math.max(height - 96, height / 2));
   const pressedInMenu = useRef(false);
   const ignoreOpeningRelease = (event: React.MouseEvent) => {
     // Releasing the original hold must not select a sector shifted under it by clamping.
@@ -82,59 +74,24 @@ function MapPieMenu({ options, ...props }: MapPieMenuProps) {
       event.stopPropagation();
     }
   };
-  const handleMenuRelease = (event: React.PointerEvent<HTMLDivElement>) => {
-    ignoreOpeningRelease(event);
-    if (event.defaultPrevented || event.pointerType !== 'touch') return;
-
-    // The compatibility click can land on a control exposed by closing the pie on pointerup.
-    const { currentTarget: overlay, clientX, clientY } = event;
-    const guard = new AbortController();
-    const once = { capture: true, once: true, signal: guard.signal };
-    document.addEventListener('pointerdown', () => guard.abort(), once);
-    document.addEventListener('click', click => {
-      if (click.detail > 0 && !overlay.contains(click.target as Node)
-        && Math.hypot(click.clientX - clientX, click.clientY - clientY) < 20) {
-        click.preventDefault();
-        click.stopPropagation();
-      }
-      guard.abort();
-    }, once);
-    window.setTimeout(() => guard.abort(), 450);
-  };
 
   return createPortal(
-    <div className="map-pie-menu fixed inset-0 z-[60]" role="group" aria-label={props.title} data-empty-slots={emptySlots}
+    <div className="fixed inset-0 z-[60]" role="group" aria-label={props.title}
       onPointerDownCapture={() => { pressedInMenu.current = true; }}
-      onPointerUpCapture={handleMenuRelease} onClickCapture={ignoreOpeningRelease}
-      onPointerCancel={props.onClose}>
-      <PieMenu {...props} options={options.map(option => option ?? emptySector)} x={x} y={y} />
+      onPointerUpCapture={ignoreOpeningRelease} onClickCapture={ignoreOpeningRelease}>
+      <PieMenu {...props} x={x} y={y} />
     </div>,
     document.body,
   );
 }
 
-function PositionedPieMenu({ positionAt, getOptions, ...props }: Omit<MapPieMenuProps, 'options'> & {
+function PositionedPieMenu({ positionAt, getOptions, ...props }: Omit<PieMenuProps, 'options'> & {
   positionAt: (x: number, y: number) => Position | undefined;
-  getOptions: (position: Position) => MapPieMenuProps['options'];
+  getOptions: (position: Position) => PieMenuOption[];
 }) {
   // Keep the pressed coordinates even if the menu is clamped or the map moves.
   const [position] = useState(() => positionAt(props.x, props.y));
-  return position ? <MapPieMenu {...props} options={getOptions(position)} /> : <DismissMapMenu close={props.onClose} />;
-}
-
-function DismissMapMenu({ close }: { close: () => void }) {
-  useLayoutEffect(close, [close]);
-  return null;
-}
-
-interface MapPress {
-  pointerId: number;
-  entityId?: string;
-  x: number;
-  y: number;
-  startedAt: number;
-  phase: 'holding' | 'short' | 'long' | 'cancelled';
-  routeStopAdded?: boolean;
+  return position ? <MapPieMenu {...props} options={getOptions(position)} /> : null;
 }
 
 interface SymbolMarkerProps {
@@ -182,17 +139,17 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint,
+  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
-  onDirectTo, onContactAction, onRouteStop, routeSelected, buildingRoute, routeSegments = [], guidancePosition,
-  systems, selectedEntityId, gestureSettings, onSelectEntity, ...view
+  onDirectTo, onContactAction, routeSegments = [], guidancePosition,
+  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, ...view
 }) => {
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef(entities);
   entitiesRef.current = entities;
   const releasePoint = useRef<{ x: number; y: number } | null>(null);
-  const press = useRef<MapPress | null>(null);
+  const multiTouch = useRef(false);
   const positionAt = (x: number, y: number) => mapRef.current ? mapPositionAtClientPoint(mapRef.current, x, y) : undefined;
   const hasSurfaceTracks = entities.some(isSurfaceTrack);
 
@@ -206,8 +163,6 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   }, [systems.ais, hasSurfaceTracks, origin, onPlaceSurfaceTracks]);
 
   const handleMapSelection = (id: string | null) => {
-    const activePress = press.current;
-    if (activePress?.phase !== 'short') return;
     if (onPlaceWaypoint) {
       if (id === null && releasePoint.current) {
         const position = positionAt(releasePoint.current.x, releasePoint.current.y);
@@ -216,107 +171,84 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    if (id && buildingRoute && onRouteStop
-      && waypoints.some(waypoint => waypoint.id === id && waypoint.provenance === 'local')) {
-      if (!activePress.routeStopAdded) onRouteStop({ waypointId: id });
-      activePress.routeStopAdded = true;
-      return;
-    }
-    onSelectEntity(null);
+    const opensMenu = waypoints.some(waypoint => waypoint.id === id)
+      || entities.some(entity => entity.id === id && isSurfaceTrack(entity));
+    onSelectEntity(opensMenu ? null : id);
   };
 
-  const inspectionEvents = (id: string, markerEvents: (id: string) => L.LeafletEventHandlerFnMap): L.LeafletEventHandlerFnMap => {
-    const events = markerEvents(id);
-    return {
-      ...events,
-      mousedown: event => {
-        // A compatibility mouse event can hit the waypoint that was just moved under the finger.
-        if (press.current?.entityId === id && press.current.phase !== 'cancelled') events.mousedown?.(event);
-      },
-      keydown: (event: L.LeafletKeyboardEvent) => {
-        if (onPlaceWaypoint || (event.originalEvent.key !== 'Enter' && event.originalEvent.key !== ' ')) return;
-        event.originalEvent.preventDefault();
-        if (buildingRoute && onRouteStop && waypoints.some(waypoint => waypoint.id === id && waypoint.provenance === 'local')) {
-          onRouteStop({ waypointId: id });
-        } else if (id === ownship.id) {
-          onInspectPosition(ownship.position);
-        } else {
-          onSelectEntity(id);
-        }
-      },
-    };
-  };
+  const inspectionEvents = (id: string, markerEvents: (id: string) => L.LeafletEventHandlerFnMap): L.LeafletEventHandlerFnMap => ({
+    ...markerEvents(id),
+    keydown: (event: L.LeafletKeyboardEvent) => {
+      if (onPlaceWaypoint || (event.originalEvent.key !== 'Enter' && event.originalEvent.key !== ' ')) return;
+      event.originalEvent.preventDefault();
+      onSelectEntity(id);
+    },
+  });
 
   const centerMap = (position: Position) => {
     const base = view.stabMode === StabMode.GND && view.groundAnchor ? view.groundAnchor : ownship.position;
     view.onPan(mapOffset(base, position));
   };
 
-  const routeOption = (stop: RouteStop): PieMenuOption | null => onRouteStop
-    ? { label: routeSelected ? 'ADD STOP' : 'START ROUTE', icon: Route, action: () => onRouteStop(stop) }
-    : null;
-  const directToOption = (target: string | Position): PieMenuOption | null => onDirectTo
-    ? { label: 'DIRECT-TO', icon: Navigation, action: () => onDirectTo(target) }
-    : null;
-  const centerOption = (position: Position, reset = false): PieMenuOption => ({
-    label: 'CENTER', icon: Crosshair, action: reset ? view.onResetStab : () => centerMap(position),
-  });
+  const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint): PieMenuOption[] => {
+    const ownshipMenu = subject?.id === ownship.id;
+    const localWaypoint = subject && 'provenance' in subject && subject.provenance === 'local';
+    const contact = subject && 'type' in subject && isSurfaceTrack(subject);
+    const waypointOptions: PieMenuOption[] = localWaypoint
+      ? [
+          { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
+          { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
+          { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') },
+        ]
+      : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
 
-  const positionOptions = (position: Position): MapPieMenuProps['options'] => [
-    { label: 'INFO', icon: Info, action: () => onInspectPosition(position) },
-    { label: 'NEW WPT', icon: MapPin, action: () => onCreateWaypoint(position) },
-    routeOption({ position }),
-    directToOption(position),
-    centerOption(position),
-  ];
-
-  const objectOptions = (subject: Entity | DisplayWaypoint): MapPieMenuProps['options'] => {
-    const { id, position } = subject;
-    const ownshipMenu = id === ownship.id;
-    const info: PieMenuOption = { label: 'INFO', icon: Info,
-      action: ownshipMenu ? () => onInspectPosition(position) : () => onSelectEntity(id) };
-    const center = centerOption(position, ownshipMenu);
-
-    // Keep the angular slots for info, object actions, route/focus, guidance and centering.
-    if ('provenance' in subject) {
-      if (subject.provenance === 'received') {
-        return [info, { label: 'COPY WPT', icon: MapPin, action: () => onCreateWaypoint(position) }, null, null, center];
-      }
-      const manage: PieMenuOption = { label: 'WPT', icon: MapPin, subOptions: [
-        { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(id, 'edit') },
-        { label: 'MOVE', icon: Move, action: () => onWaypointAction(id, 'move') },
-        { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(id, 'delete') },
-      ] };
-      return [info, manage, routeOption({ waypointId: id }), directToOption(id), center];
+    const centerOption: PieMenuOption = {
+      label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
+    };
+    const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
+      { label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks },
+      centerOption,
+      {
+        label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
+        action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
+      },
+      {
+        label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
+        action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
+      },
+    ];
+    if ((localWaypoint || contact) && onDirectTo) {
+      viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
     }
-    if (isSurfaceTrack(subject) && onContactAction) {
-      const track: PieMenuOption = { label: 'TRACK', icon: Pencil, subOptions: [
-        { label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(id, 'classify') },
-        { label: 'HIDE', icon: EyeOff, action: () => onContactAction(id, 'hide') },
-      ] };
-      const focus: PieMenuOption = { label: 'FOCUS', icon: Focus, action: () => onContactAction(id, 'focus') };
-      return [info, track, focus, directToOption(id), center];
+    if (contact && onContactAction) {
+      viewOptions.push(
+        { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
+        { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
+      );
     }
-    return [info, null, null, subject.type === EntityType.AIRPORT ? directToOption(id) : null, center];
+
+    // The order fixes the angle of each category in all contexts.
+    return [
+      { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
+      contact && onContactAction
+        ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }] }
+        : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      { label: 'VIEW', icon: Eye, subOptions: viewOptions },
+    ];
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
-    const activePress = press.current;
-    if (onPlaceWaypoint || activePress?.phase === 'cancelled' || activePress?.routeStopAdded) {
-      return <DismissMapMenu close={close} />;
-    }
+    if (onPlaceWaypoint) return null;
     const props = { x: context.x, y: context.y, onClose: close,
       glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
-    // The SDK reports the hit target. A hold acts on its start position even over an object.
-    if (context.type === 'MAP' || activePress?.phase === 'holding' || activePress?.phase === 'long') {
-      const { x, y } = activePress ?? context;
-      return <PositionedPieMenu key={`${x},${y}`} {...props} x={x} y={y} title="MAP ACTION"
-        positionAt={positionAt} getOptions={positionOptions} />;
+    if (context.type === 'MAP') {
+      return <PositionedPieMenu key={`${context.x},${context.y}`} {...props} title="MAP ACTION"
+        positionAt={positionAt} getOptions={getPieOptions} />;
     }
     const subject = context.entityId === ownship.id ? ownship
       : waypoints.find(waypoint => waypoint.id === context.entityId) ?? entities.find(entity => entity.id === context.entityId);
-    if (!subject) return <DismissMapMenu close={close} />;
-    return <MapPieMenu {...props} title={subject.label} options={objectOptions(subject)} />;
+    if (!subject) return null;
+    return <MapPieMenu {...props} title={subject.label} options={getPieOptions(subject.position, subject)} />;
   };
 
   const createEntityIcon = (entity: Entity, rotation: number, isSelected: boolean) => {
@@ -332,33 +264,17 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   };
 
   return (
-    <div ref={viewportRef} className="fakems-map absolute inset-0" onContextMenu={event => event.preventDefault()}
-      onDragStart={event => {
-        if (event.target instanceof HTMLImageElement && event.target.classList.contains('leaflet-tile')) event.preventDefault();
-      }} onPointerDownCapture={event => {
-      if (!(event.target instanceof Element) || !event.target.closest('.leaflet-container')) return;
+    <div ref={viewportRef} className="absolute inset-0" onPointerDownCapture={event => {
       releasePoint.current = null;
-      if (!event.isPrimary) {
-        if (press.current) press.current.phase = 'cancelled';
-        return;
-      }
-      const marker = event.target.closest('.custom-entity-icon');
-      const entityId = marker?.querySelector<HTMLElement>('[data-entity-id]')?.dataset.entityId;
-      press.current = { pointerId: event.pointerId, entityId, x: event.clientX, y: event.clientY,
-        startedAt: event.timeStamp, phase: event.button === 0 ? 'holding' : 'cancelled' };
+      multiTouch.current = !event.isPrimary;
     }} onPointerMoveCapture={event => {
       // The radial menu can consume the release of the hold that opened it.
       // A subsequent hover over the map must never continue that gesture as a pan.
       if (event.buttons === 0 && event.target instanceof Element && event.target.closest('.leaflet-container')) event.stopPropagation();
     }} onPointerUpCapture={event => {
-      const activePress = press.current;
-      if (!activePress || activePress.pointerId !== event.pointerId || activePress.phase !== 'holding') return;
-      activePress.phase = event.timeStamp - activePress.startedAt <= gestureSettings.tapThreshold ? 'short' : 'long';
-      if (!onPlaceWaypoint || activePress.phase !== 'short' || !(event.target instanceof Element)
-        || !event.target.closest('.leaflet-container') || event.target.closest('.custom-entity-icon')) return;
+      if (!onPlaceWaypoint || multiTouch.current || !event.isPrimary || event.button !== 0
+        || (event.target instanceof Element && event.target.closest('.custom-entity-icon'))) return;
       releasePoint.current = { x: event.clientX, y: event.clientY };
-    }} onPointerCancelCapture={event => {
-      if (press.current?.pointerId === event.pointerId) press.current.phase = 'cancelled';
     }}>
       <StabilizedMap
         {...view}
@@ -378,7 +294,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
             <Marker
               position={[ownship.position.lat, ownship.position.lon]}
               icon={createEntityIcon(ownship, rotation, selectedEntityId === ownship.id)}
-              eventHandlers={inspectionEvents(ownship.id, markerEvents)}
+              eventHandlers={markerEvents(ownship.id)}
             />
             {entities
               .filter(entity => {
@@ -396,7 +312,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
                   key={entity.id}
                   position={[entity.position.lat, entity.position.lon]}
                   icon={createEntityIcon(entity, rotation, selectedEntityId === entity.id)}
-                  eventHandlers={inspectionEvents(entity.id, markerEvents)}
+                  eventHandlers={markerEvents(entity.id)}
                 />
               ))}
             {waypoints.map(waypoint => (
