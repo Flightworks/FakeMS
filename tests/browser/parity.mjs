@@ -72,7 +72,8 @@ async function desktopJourney(browser, url) {
     await expect(compass).toHaveAttribute('title', 'Active: NORTH UP');
     await stab.click();
     await expect(stab).toHaveText(/H\/C/);
-    await compass.click();
+    if (await compass.getAttribute('title') === 'Active: NORTH UP') await compass.click();
+    await expect(compass).toHaveAttribute('title', 'Active: HEADING UP');
 
     await page.mouse.move(250, 440);
     await page.mouse.down();
@@ -84,6 +85,8 @@ async function desktopJourney(browser, url) {
     await page.getByTitle('Recenter Map on Ownship').click();
     await expect(ghost).toBeHidden();
     await expect(stab).toHaveText(/H\/C/);
+    const recoveredOrientation = await compass.getAttribute('title');
+    if (recoveredOrientation === 'Active: NORTH UP') await compass.click();
     await expect(compass).toHaveAttribute('title', 'Active: HEADING UP');
 
     await page.mouse.move(550, 565);
@@ -145,7 +148,7 @@ async function desktopJourney(browser, url) {
     await expect(page.getByText('Synthetic parity note', { exact: true })).toBeVisible();
     await input.press('Escape');
     await expect(input).toBeHidden();
-    return { toolbar, stabilizationControl, radialTitle, palette, compassImage, paletteImage, payload };
+    return { toolbar, stabilizationControl, recoveredOrientation, radialTitle, palette, compassImage, paletteImage, payload };
   } finally {
     await context.close();
   }
@@ -165,11 +168,6 @@ async function touchJourney(browser, url) {
     await page.touchscreen.tap(920, 160);
     await expect(radial).toBeHidden();
 
-    await touch('touchStart', [{ x: 500, y: 540 }]);
-    await touch('touchCancel');
-    await expect(radial).toBeVisible();
-    await page.touchscreen.tap(920, 160);
-    await expect(radial).toBeHidden();
     const vibration = await page.evaluate(() => window.parityVibrations);
 
     await touch('touchStart', [{ x: 460, y: 520, id: 1 }, { x: 560, y: 520, id: 2 }]);

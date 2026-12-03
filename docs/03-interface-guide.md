@@ -22,23 +22,25 @@ The map is the heart of the application.
 
 ### Static waypoints
 
-Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
+Hold a spot on the map and choose **NEW WPT**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
 
-Tap a point to open its radial menu. Choose **INFO** for details or **VIEW → CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
+Tap a point to open its radial menu. Choose **INFO** for details or **CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
 
-On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
+On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points are read-only. **COPY WPT** creates a separate local point at the same coordinates.
 
 ### Routes and Direct-To
 
-Open the left QAK menu and select **ROUTES**. Create a route, give it a name and add local waypoints in order. **Up** and **Down** reorder the selected entries. **Remove** detaches a stop from the route. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references.
+To start with a point on the map, choose **START ROUTE** in its pie menu. You can also open **ROUTES** on the left bar and choose **New route**, or select an existing route and choose **Build on map**. In build mode, tap local waypoints in the order you want. To add a new point, hold its map position and choose **ADD STOP**. The build panel shows the number of stops and the last one added. **Remove last** detaches the last stop. **Done** opens the route summary.
 
-The selected route is traced in cyan on the map. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the displayed speed. Choose **VIEW → DIRECT-TO** on a local waypoint or fictional contact for an amber guidance line. For a fictional contact, **Follow simulated contact** switches the line between the selected position and the updated simulated position. **Cancel Direct-To** clears the line. These are demonstration estimates and are unsuitable for navigation safety.
+Rename the route in the summary, reorder the stops with **Up** and **Down**, or detach a stop with **Remove**. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references. The selected route is traced in cyan as you build it. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the displayed speed.
+
+Choose **DIRECT-TO** in the first ring for an amber guidance line to a map position, a local waypoint, the demonstration airfield or a simulated contact. For a simulated contact, **Follow simulated contact** switches the line between the selected position and the updated simulated position. **Cancel Direct-To** clears the line. These are demonstration estimates and are unsuitable for navigation safety.
 
 ### Simulated surface tracks
 
-Open the left bar and select the **AIS** Quick Access Key to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?tracks=dense`.
+Open the left bar and select the **AIS** Quick Access Key to show or hide the simulated contacts. You can also use `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?tracks=dense`.
 
-The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use **VIEW → VECTORS** on an empty spot, or the **HMI** Permanent Widget under **HUD → VEC**, to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
+The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use the **HMI** Permanent Widget under **HUD → VEC** to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
 
 When contacts sit close together, the speed text drops first, then the track number, so the squares stay readable. The contact you open with **INFO** keeps both labels. The letter beside the number (`N`, `H`, `S`, `U`) repeats the color for glare and for people who do not read the color. It is not a standard identity code.
 
@@ -64,22 +66,23 @@ Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. A
 
 | Function | Primary path | Fallback |
 | --- | --- | --- |
-| Create a local waypoint on the map | Pie menu on an empty spot: **WPT → NEW** | Scratchpad `WPT <latitude>, <longitude> [name]` |
+| Create a local waypoint on the map | Hold a position, then choose **NEW WPT** | Scratchpad `WPT <latitude>, <longitude> [name]` |
 | Rename or edit coordinates | Pie menu on the point: **WPT → EDIT** | **Edit** inside the inspector, once it is open |
 | Move a local waypoint | Pie menu: **WPT → MOVE**, then tap the map | **Move** inside the inspector, then the same tap. Escape or **Cancel move** leaves it where it was |
 | Delete a local waypoint | Pie menu: **WPT → DELETE**, then confirm | **Delete** inside the inspector, then confirm |
-| Read a received waypoint | Pie menu: **INFO** | The inspector is read-only. **WPT → NEW HERE** makes a separate local point |
-| Show or hide simulated tracks | Quick Access Key **AIS** | Pie menu **VIEW → SHOW AIS** / **HIDE AIS** while your hand is on the map. Scratchpad `AIS` |
-| Create, edit or show a local route | Quick Access Key **ROUTES** | Route panel shows order, leg estimates and delete confirmation |
+| Read a received waypoint | Tap it and choose **INFO** | The inspector is read-only. **COPY WPT** makes a separate local point |
+| Show or hide simulated tracks | Quick Access Key **AIS** | Scratchpad `AIS` |
+| Build a local route | Pie menu **START ROUTE** or **ADD STOP**. In build mode, tap local waypoints to append them | Quick Access Key **ROUTES** then **New route** or **Build on map** |
+| Rename, reorder or delete a route | Quick Access Key **ROUTES** | **Done** in build mode opens the same summary |
 | Inspect or classify a simulated contact | Pie menu **INFO** or **TRACK → CLASSIFY** | Inspect by keyboard from the marker |
-| Direct-To | Pie menu **VIEW → DIRECT-TO** on a local waypoint or simulated contact | Inspector action. Cancel and follow options are in the Direct-To panel |
-| Pin the map to a simulated contact | Pie menu **VIEW → FOCUS** | **NAV** shows **FOCUS** and exits it when pressed. Escape also exits |
-| Hide a simulated contact | Pie menu **VIEW → HIDE** | Inspector action. Toggle the AIS layer off and on to restore hidden contacts |
-| Speed vectors | Pie menu **VIEW → VECTORS** | Permanent Widget **HMI → HUD → VEC** |
-| Ownship declutter | Pie menu **VIEW → DET** | Permanent Widget **HMI → HUD → DET**. Scratchpad `DET` |
+| Direct-To | First ring **DIRECT-TO** on a position, local waypoint, demonstration airfield or simulated contact | Waypoint and contact inspectors. Cancel and follow options are in the Direct-To panel |
+| Pin the map to a simulated contact | Pie menu **FOCUS** | **NAV** shows **FOCUS** and exits it when pressed. Escape also exits |
+| Hide a simulated contact | Pie menu **TRACK → HIDE** | Inspector action. Toggle the AIS layer off and on to restore hidden contacts |
+| Speed vectors | Permanent Widget **HMI → HUD → VEC** | |
+| Ownship declutter | Permanent Widget **HMI → HUD → DET** | Scratchpad `DET` |
 | North-up or heading-up | Compass on the left bar | Scratchpad `North Up` or `Heading Up` |
 | Ground or helicopter stabilization | Quick Access Key **STAB** | Permanent Widget **STABLN** for the finer options |
-| Center the map on a point | Pie menu **VIEW → CENTER** | Ownship menu **VIEW → CENTER** recenters on the helicopter |
+| Center the map on a point | Pie menu **CENTER** | Ownship menu **CENTER** recenters on the helicopter |
 | Open the Scratchpad | Quick Access Key **FIND** | `Ctrl+K`, Space or `\` |
 | Version and changelog | Quick Access Key **VER** | Scratchpad `changelog` |
 | Simulated heading and speed | Permanent Widget **NAV** | No second path. This is the simulation toolbox |
@@ -89,7 +92,7 @@ Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. A
 
 The Pie Menu is a fast way to perform actions without looking for tiny buttons.
 
-Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO** shows details in the same sector, and **VIEW** groups map display and guidance actions. The middle sector contains **WPT** for waypoint actions or **TRACK** for fictional contact classification. A contact inspector shows the number, classification, WGS84 position, true course, speed and time since the fixture was placed.
+A short press on a marker opens the actions for that object. A long press opens the actions for the geographic position, including when a marker is under your finger. **INFO**, **DIRECT-TO** and **CENTER** occupy the same sectors wherever they are available. The neighboring action sector holds **NEW WPT** for a position, **WPT** for a local waypoint or **TRACK** for a simulated contact. A contact inspector shows the number, classification, WGS84 position, true course, speed and time since the fixture was placed.
 
 Tap the sector you want, then tap its action if a second ring appears. You can also slide to an action and release.
 
@@ -107,7 +110,7 @@ The buttons on the top bar are the Permanent Widgets. They stay available withou
 
 *   **NAV** opens the simulation toolbox (real position or simulated heading and speed).
 *   **STABLN** opens the finer stabilization options. The everyday ground/helicopter switch stays on the **STAB** Quick Access Key.
-*   **HMI** opens display and gesture setup. Speed vectors and ownship declutter are also on the empty-map pie menu, so those two are not buried in this panel.
+*   **HMI** opens display and gesture setup. The **HUD** section contains speed vectors and ownship declutter.
 *   **Zulu time** is the clock beside the buttons. It is not a Permanent Widget.
 
 Each choice in an open panel is a 44 CSS px target and shows its meaning on the button. You do not need a hover to read it.

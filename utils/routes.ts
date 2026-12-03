@@ -1,10 +1,20 @@
 import { useState } from 'react';
+import type { Position } from '../types';
 import { MAX_WAYPOINT_LABEL_LENGTH, type LocalWaypoint } from './waypoints';
 
 export interface LocalRoute {
   id: string;
   name: string;
   waypointIds: string[];
+}
+
+export type RouteStop = { waypointId: string } | { position: Position };
+
+export function newLocalRoute(routes: readonly LocalRoute[]): LocalRoute {
+  const id = `route-${crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
+  let number = routes.length + 1;
+  while (routes.some(route => route.name === `Route ${number}`)) number += 1;
+  return { id, name: `Route ${number}`, waypointIds: [] };
 }
 
 const STORAGE_KEY = 'fakems.local-routes.v1';

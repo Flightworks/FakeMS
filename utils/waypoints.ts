@@ -23,6 +23,11 @@ const INITIAL_WAYPOINTS: LocalWaypoint[] = [
 
 export const MAX_WAYPOINT_LABEL_LENGTH = 40;
 
+export function newLocalWaypoint(position: Position, label?: string): LocalWaypoint {
+  const suffix = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+  return { id: `wp-${suffix}`, label: label ?? `WP-${suffix.slice(0, 5).toUpperCase()}`, position, provenance: 'local' };
+}
+
 export function parseWaypointPosition(latitude: string, longitude: string): Position | null {
   const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
   if (!decimal.test(latitude.trim()) || !decimal.test(longitude.trim())) return null;
