@@ -30,6 +30,17 @@ const DefaultIcon = L.icon({
 });
 L.Marker.prototype.options.icon = DefaultIcon;
 
+const isBootstrap = import.meta.env.MODE === 'bootstrap';
+
+function OfflineGrid() {
+  const map = useMap();
+  useEffect(() => {
+    const grid = L.gridLayer({ pane: 'tilePane', className: 'fakems-offline-grid' }).addTo(map);
+    return () => { grid.remove(); };
+  }, [map]);
+  return null;
+}
+
 interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureSettings' | 'layers' | 'renderMarkers' | 'renderContextMenu'> {
   ownship: Entity;
   origin: Position;
@@ -281,7 +292,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         ownship={ownship}
         gestureSettings={gestureSettings}
         onSelectEntity={handleMapSelection}
-        layers={<TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />}
+        layers={isBootstrap ? <OfflineGrid /> : <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />}
         renderMarkers={(rotation, markerEvents) => {
           const amplifiers = surfaceAmplifierModes(entities, systems.ais, mapRef.current, selectedEntityId);
           return (
