@@ -14,6 +14,14 @@ FAKEMS_BASELINE_URL=http://127.0.0.1:4183/FakeMS/ npm run test:browser
 
 The comparison uses desktop and emulated touch with external requests blocked. It checks map orientation and recovery, menu timing and release, keyboard and swipe, desktop drag and local recall. It also compares the settled compass and scratchpad screenshots. Set `SIGMA_CHROMIUM` if using system Chromium. The OMS browser test also runs independently of the baseline.
 
+## Disconnected Bootstrap build
+
+Run `npm run build -- --mode bootstrap` and serve the result at `/FakeMS/` on localhost or trusted HTTPS. The build substitutes a self-contained grid for the remote basemap. The grid provides a visual reference for the synthetic exercise and carries no geographic features.
+
+Open the application once and let its service worker finish installing before disconnecting. The worker precaches the versioned build and the local installation icons. The manifest ID, start URL and worker scope follow the application's path. Build with `--base /another-prefix/` if the exercise requires a different path. FakeMS only clears old shell caches for its own path.
+
+The offline Chromium browser check uses a clean context with a sibling cache and external requests blocked. It checks installation metadata, scope, disconnected reload, the grid and persistence of a waypoint created offline.
+
 ## Synthetic OMS waypoint mode
 
 `/FakeMS/?sigma=oms` subscribes to a same-origin OWP 1.0 CAL endpoint at `/FakeMS/oms`. The synthetic service identifier is `fakems-waypoints` and the topic is `sigma.waypoint`. The existing SDK receive path validates the demonstration `OpPoint` messages. The browser test supplies a local provider on a WebSocket. The application shows received points as selectable, read-only markers, with replacement by publisher/point UUID and rejection of stale updates. [Protocol and scope](https://github.com/Flightworks/Sigma/blob/main/docs/INTEROPERABILITY.md)

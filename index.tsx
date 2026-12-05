@@ -4,6 +4,12 @@ import '@flightworks/sigma-ui/style.css';
 import './index.css';
 import App from './App';
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(error => {
+    console.error('FakeMS service worker registration failed', error);
+  });
+}
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

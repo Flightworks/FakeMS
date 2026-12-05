@@ -26,3 +26,10 @@
     max-height: calc(100% - 12rem);
   }
 }
+.fakems-offline-grid .leaflet-tile {
+  background-color: #111f2a;
+  background-image:
+    linear-gradient(#233a48 1px, transparent 1px),
+    linear-gradient(90deg, #233a48 1px, transparent 1px);
+  background-size: 64px 64px;
+}

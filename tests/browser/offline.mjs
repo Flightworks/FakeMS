@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { chromium, expect } from '@playwright/test';
+import { build, preview } from 'vite';
+
+test('Bootstrap PWA starts and creates waypoints offline without touching a sibling cache', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'fakems-bootstrap-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const outDir = join(directory, 'dist');
+  const base = '/bootstrap-fakems/';
+  await build({ base, mode: 'bootstrap', build: { outDir }, logLevel: 'error' });
+  const server = await preview({
+    base,
+    build: { outDir },
+    preview: { host: '127.0.0.1', port: 0, strictPort: true },
+  });
+  t.after(() => server.close());
+  const { port } = server.httpServer.address();
+  const origin = `http://127.0.0.1:${port}`;
+  const appUrl = origin + base;
+  const context = await chromium.launchPersistentContext(join(directory, 'profile'), {
+    executablePath: process.env.SIGMA_CHROMIUM,
+    geolocation: { latitude: 34.05, longitude: -118.23 },
+    permissions: ['geolocation'],
+  });
+  t.after(() => context.close());
+  const externalRequests = [];
+  await context.route('**/*', route => {
+    const url = route.request().url();
+    if (new URL(url).origin === origin) return route.continue();
+    externalRequests.push(url);
+    return route.abort();
+  });
+
+  const page = await context.newPage();
+  await page.goto(origin + '/sibling/');
+  await page.evaluate(async () => {
+    const cache = await caches.open('bootstrap-sibling-shell');
+    await cache.put('/sibling/index.html', new Response('sibling app'));
+    await caches.open('fake-ms:/bootstrap-fakems/:shell:old');
+  });
+  await page.goto(appUrl);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), appUrl);
+  const session = await context.newCDPSession(page);
+  const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+  assert.deepEqual(installabilityErrors, []);
+  const { manifest } = await session.send('Page.getAppManifest');
+  assert.equal(manifest.id, appUrl);
+  assert.equal(manifest.startUrl, appUrl);
+  assert.equal(manifest.scope, appUrl);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.fakems-offline-grid .leaflet-tile').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const input = page.getByPlaceholder(/^Type a command/);
+  await input.fill('WPT 34.049, -118.231 Offline Point');
+  await expect(page.getByText('CREATE WAYPOINT Offline Point', { exact: true })).toBeVisible();
+  await input.press('Enter');
+  const marker = page.locator('[data-entity-id^="wp-"]').getByText('Offline Point', { exact: true });
+  await expect(marker).toBeVisible();
+  await page.reload();
+  await expect(marker).toBeVisible();
+  assert.equal(await page.evaluate(() => caches.has('fake-ms:/bootstrap-fakems/:shell:old')), false);
+  assert.equal(await page.evaluate(async () => {
+    const cache = await caches.open('bootstrap-sibling-shell');
+    return (await cache.match('/sibling/index.html'))?.text();
+  }), 'sibling app');
+  assert.deepEqual(externalRequests, []);
+});
