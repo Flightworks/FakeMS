@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMapStabilization } from '@flightworks/sigma-map/stabilization';
-import { SigmaButton, SigmaPanel } from '@flightworks/sigma-ui';
+import { SigmaButton, SigmaPanel, SigmaStatus } from '@flightworks/sigma-ui';
 
 import { MapDisplay } from './components/MapDisplay';
 import { TopSystemBar } from './components/TopSystemBar';
@@ -388,6 +388,16 @@ const App: React.FC = () => {
           onExitFocus={() => setFocusId(null)}
         />
       </div>
+
+      {peer.calStatus && (
+        <div className="pointer-events-none absolute bottom-36 left-3 z-40 max-w-xs">
+          <SigmaStatus level={peer.calRejected || peer.calStatus === 'disconnected' ? 'warning' : 'information'}>
+            {peer.calStatus === 'ready' ? 'Synthetic CAL connected'
+              : peer.calStatus === 'connecting' ? 'Connecting to the synthetic CAL' : 'Synthetic CAL disconnected'}
+            {peer.calRejected && ' · Publication rejected'}
+          </SigmaStatus>
+        </div>
+      )}
 
       <div style={{ transformOrigin: 'bottom left' }} className="absolute inset-0 pointer-events-none">
         {origin && <OwnshipPanel ownship={ownship} origin={origin} prototypeSettings={prototypeSettings} />}

@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "6e3c389f56e47b599b157e18d2758c6e9f2a3238",
-  "lockfileSha256": "57a37eafe7578ae44ae19b46ecb386b6d2d2bdb5b237bdb2a63bd839ef7ff155",
+  "sourceCommit": "d90a40a90c1585d955c36b91b1ada1f5b24ceb43",
+  "lockfileSha256": "92b8939987f4913bcd4f48f53271a3e0115779a55d70acbe4cf52a7406760090",
   "node": "v24.22.3",
   "npm": "11.19.1",
   "packages": [
@@ -12,9 +12,9 @@
     },
     {
       "name": "@flightworks/sigma-interop",
-      "version": "0.2.2",
-      "filename": "flightworks-sigma-interop-0.2.2.tgz",
-      "integrity": "sha512-h0KKBRUw9SmNj/4sWJTVUc5pEyABXW2U5dT2XQ/AyvGmeRGVuKa5p0zj62rC+zNNGuzmc+o7zCOl+LWbEbQdww=="
+      "version": "0.2.3",
+      "filename": "flightworks-sigma-interop-0.2.3.tgz",
+      "integrity": "sha512-9BY9VYCXPcHIDhTujN4xy143WLBZPL+N89osuFLMY4c3TtINg9qkPYzYswcT0oRcBTxqzn66PjUw3PvRN/WESg=="
     },
     {
       "name": "@flightworks/sigma-ui",
