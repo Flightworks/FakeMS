@@ -494,6 +494,19 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await markerAt(contact, { x: 640, y: 400 });
   await nav.click();
   await expect(nav).toHaveCount(0);
+
+  await qakToggle(page).click();
+  await page.getByRole('button', { name: 'STAB H/C', exact: true }).click();
+  await contact.click();
+  await choose('VIEW');
+  await choose('FOCUS');
+  await expect(nav).toBeVisible();
+  await markerAt(contact, { x: 640, y: 400 });
+  await page.getByRole('button', { name: 'STAB GND', exact: true }).click();
+  await expect(nav).toHaveCount(0);
+  await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
+  await qakToggle(page).click();
+
   await contact.click();
   await choose('VIEW');
   await choose('HIDE');

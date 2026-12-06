@@ -205,6 +205,10 @@ const App: React.FC = () => {
     mapMode, stabMode, frozenHeading, groundAnchor, zoomLevel, setZoomLevel, panOffset,
     handleManualPan, handleSetStabMode, handleGhostEvent, handleMapModeChange, handleResetStab,
   } = useMapStabilization(ownship, prototypeSettings);
+  const recenterOnOwnship = useCallback(() => {
+    setFocusId(null);
+    handleResetStab();
+  }, [handleResetStab]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -336,7 +340,7 @@ const App: React.FC = () => {
             stabMode={stabMode}
             setStabMode={focusedContact ? keepFocus : handleSetStabMode}
             frozenHeading={frozenHeading}
-            onResetStab={() => { setFocusId(null); handleResetStab(); }}
+            onResetStab={recenterOnOwnship}
             groundAnchor={groundAnchor}
             onGhostEvent={focusedContact ? undefined : handleGhostEvent}
           />
@@ -353,7 +357,7 @@ const App: React.FC = () => {
           ownship={ownship}
           stabMode={stabMode}
           setStabMode={handleSetStabMode}
-          onResetStab={handleResetStab}
+          onResetStab={recenterOnOwnship}
         />
       </div>
 
