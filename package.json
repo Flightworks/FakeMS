@@ -12,11 +12,11 @@
     "test:browser": "node --test tests/browser/*.mjs"
   },
   "dependencies": {
-    "@flightworks/sigma-command": "file:vendor/sigma/flightworks-sigma-command-0.3.0.tgz",
-    "@flightworks/sigma-contracts": "file:vendor/sigma/flightworks-sigma-contracts-0.2.0.tgz",
-    "@flightworks/sigma-interop": "file:vendor/sigma/flightworks-sigma-interop-0.2.0.tgz",
-    "@flightworks/sigma-map": "file:vendor/sigma/flightworks-sigma-map-0.3.0.tgz",
-    "@flightworks/sigma-ui": "file:vendor/sigma/flightworks-sigma-ui-0.2.0.tgz",
+    "@flightworks/sigma-command": "file:vendor/sigma/flightworks-sigma-command-0.3.2.tgz",
+    "@flightworks/sigma-contracts": "file:vendor/sigma/flightworks-sigma-contracts-0.2.1.tgz",
+    "@flightworks/sigma-interop": "file:vendor/sigma/flightworks-sigma-interop-0.2.3.tgz",
+    "@flightworks/sigma-map": "file:vendor/sigma/flightworks-sigma-map-0.3.3.tgz",
+    "@flightworks/sigma-ui": "file:vendor/sigma/flightworks-sigma-ui-0.2.2.tgz",
     "@react-spring/web": "^10.0.3",
     "@types/leaflet": "^1.9.21",
     "@use-gesture/react": "^10.3.1",

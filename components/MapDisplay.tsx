@@ -142,10 +142,10 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
   showVector: boolean;
   amplifiers: AmplifierVisibility;
 }) {
-  const { id, classification, trackNumber, heading, speed } = track;
+  const { id, classification, trackNumber, heading, speed, received, speedAvailable } = track;
   const icon = useMemo(() => createStabilizedMarkerIcon(id, '', (
-    <SurfaceTrackSymbol {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers }} />
-  ), rotation), [id, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers]);
+    <SurfaceTrackSymbol {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable }} />
+  ), rotation), [id, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
@@ -162,13 +162,13 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   const releasePoint = useRef<{ x: number; y: number } | null>(null);
   const multiTouch = useRef(false);
   const positionAt = (x: number, y: number) => mapRef.current ? mapPositionAtClientPoint(mapRef.current, x, y) : undefined;
-  const hasSurfaceTracks = entities.some(isSurfaceTrack);
+  const hasSurfaceTracks = entities.some(entity => isSurfaceTrack(entity) && !entity.received);
 
   useEffect(() => {
     // A GPS fix can arrive after the user has already enabled the demo layer.
     // Read the latest entities from a ref so a later simulation tick does not pin the contacts in place.
     if (systems.ais && hasSurfaceTracks && mapRef.current && viewportRef.current) {
-      const tracks = entitiesRef.current.filter(isSurfaceTrack);
+      const tracks = entitiesRef.current.filter(isSurfaceTrack).filter(track => !track.received);
       onPlaceSurfaceTracks(surfaceTrackPositions(mapRef.current, viewportRef.current.getBoundingClientRect(), tracks));
     }
   }, [systems.ais, hasSurfaceTracks, origin, onPlaceSurfaceTracks]);
@@ -205,6 +205,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     const ownshipMenu = subject?.id === ownship.id;
     const localWaypoint = subject && 'provenance' in subject && subject.provenance === 'local';
     const contact = subject && 'type' in subject && isSurfaceTrack(subject);
+    const localContact = contact && !subject.received;
     const waypointOptions: PieMenuOption[] = localWaypoint
       ? [
           { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
@@ -228,7 +229,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
       },
     ];
-    if ((localWaypoint || contact) && onDirectTo) {
+    if ((localWaypoint || localContact) && onDirectTo) {
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
     }
     if (contact && onContactAction) {
@@ -241,7 +242,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     // The order fixes the angle of each category in all contexts.
     return [
       { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
-      contact && onContactAction
+      localContact && onContactAction
         ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }] }
         : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
       { label: 'VIEW', icon: Eye, subOptions: viewOptions },

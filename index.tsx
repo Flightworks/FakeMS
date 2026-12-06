@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '@flightworks/sigma-ui/style.css';
+import '@flightworks/sigma-map/style.css';
+import '@flightworks/sigma-command/style.css';
 import './index.css';
 import App from './App';
 

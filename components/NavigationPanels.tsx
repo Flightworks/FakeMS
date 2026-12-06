@@ -25,11 +25,13 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onDirect
   const age = Number.isFinite(observed) ? Math.max(0, Math.floor((now - observed) / 1000)) : null;
   return (
     <SigmaPanel title={`Surface track ${track.trackNumber}`} className="map-inspector">
-      <p className="mb-2 text-sm text-slate-300 capitalize">{track.classification} · Simulated</p>
+      <p className="mb-2 text-sm text-slate-300 capitalize">{track.classification} · {track.received ? 'Received synthetic · Read-only' : 'Simulated'}</p>
       <PositionFields position={track.position} />
-      <p className="mb-3 font-mono text-sm">{track.speed} kt · {Math.round(track.heading) % 360}° true</p>
+      <p className="mb-3 font-mono text-sm">
+        {track.speedAvailable === false ? 'Speed unavailable' : `${track.speed} kt`} · {track.courseAvailable === false ? 'Course unavailable' : `${Math.round(track.heading) % 360}° true`}
+      </p>
       <p className="mb-3 text-sm text-slate-300">Fixture age {age === null ? 'unavailable' : `${age} s`}</p>
-      {classifying && <SigmaSelect label="Classification" value={track.classification} onChange={event => {
+      {classifying && !track.received && <SigmaSelect label="Classification" value={track.classification} onChange={event => {
         const value = classifications.find(item => item === event.target.value);
         if (value) onClassify(value);
       }}>
@@ -37,7 +39,7 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onDirect
       </SigmaSelect>}
       <div className="mt-2 flex flex-wrap gap-2">
         <SigmaButton onClick={onFocus}>Focus</SigmaButton>
-        <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>
+        {!track.received && <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>}
         <SigmaButton onClick={onHide}>Hide track</SigmaButton>
         <SigmaButton onClick={onClose}>Close</SigmaButton>
       </div>

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMapStabilization } from '@flightworks/sigma-map/stabilization';
-import { SigmaButton, SigmaPanel } from '@flightworks/sigma-ui';
+import { SigmaButton, SigmaPanel, SigmaStatus } from '@flightworks/sigma-ui';
 
 import { MapDisplay } from './components/MapDisplay';
 import { TopSystemBar } from './components/TopSystemBar';
@@ -16,6 +16,7 @@ import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode,
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
+import { bootstrapMode, bootstrapRouteStorage, bootstrapWaypointStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
 import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
 import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 import { removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
@@ -55,12 +56,13 @@ const App: React.FC = () => {
   const [origin, setOrigin] = useState<{ lat: number, lon: number } | null>(DEFAULT_ORIGIN);
   const [ownship, setOwnship] = useState<Entity>(INITIAL_OWNSHIP);
 
-  const [ownshipNavMode, setOwnshipNavMode] = useState<NavMode>(NavMode.REAL);
+  const [ownshipNavMode, setOwnshipNavMode] = useState<NavMode>(bootstrapMode ? NavMode.SIM : NavMode.REAL);
   const [startingEntities] = useState(initialEntities);
   const { entities, setEntities } = useSimulation(startingEntities, ownship, setOwnship, ownshipNavMode);
   const omsWaypoints = useOmsWaypoints();
-  const [localWaypoints, setLocalWaypoints] = useLocalWaypoints();
-  const { routes, saveRoutes, storageFailed } = useLocalRoutes();
+  const [localWaypoints, setLocalWaypoints] = useLocalWaypoints(bootstrapMode ? bootstrapWaypointStorage : undefined);
+  const peer = useBootstrapGeography(localWaypoints);
+  const { routes, saveRoutes, storageFailed } = useLocalRoutes(bootstrapMode ? bootstrapRouteStorage : undefined);
   const [routeId, setRouteId] = useState('');
   const [routesOpen, setRoutesOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -69,7 +71,8 @@ const App: React.FC = () => {
   const waypoints = useMemo<DisplayWaypoint[]>(() => [
     ...localWaypoints,
     ...omsWaypoints.map(({ id, label, position }) => ({ id, label, position, provenance: 'received' as const })),
-  ], [localWaypoints, omsWaypoints]);
+    ...peer.waypoints,
+  ], [localWaypoints, omsWaypoints, peer.waypoints]);
 
   const [inspection, setInspection] = useState<MapInspection | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -78,7 +81,8 @@ const App: React.FC = () => {
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? null;
-  const displayEntities = useMemo(() => entities.filter(entity => !hiddenTracks.has(entity.id)), [entities, hiddenTracks]);
+  const displayEntities = useMemo(() =>
+    [...entities, ...peer.tracks].filter(entity => !hiddenTracks.has(entity.id)), [entities, peer.tracks, hiddenTracks]);
   const contacts = systems.ais ? displayEntities.filter(isSurfaceTrack) : [];
   const focusedContact = contacts.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? contacts.find(track => track.id === directTo.id) : undefined;
@@ -142,7 +146,7 @@ const App: React.FC = () => {
 
   const handleDirectTo = (id: string) => {
     const waypoint = localWaypoints.find(point => point.id === id);
-    const contact = contacts.find(track => track.id === id);
+    const contact = contacts.find(track => track.id === id && !track.received);
     if (waypoint) setDirectTo({ kind: 'waypoint', id });
     else if (contact) setDirectTo({ kind: 'contact', id, fixedPosition: contact.position });
     else return;
@@ -151,7 +155,8 @@ const App: React.FC = () => {
   };
 
   const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide') => {
-    if (!contacts.some(track => track.id === id)) return;
+    const contact = contacts.find(track => track.id === id);
+    if (!contact || (contact.received && action === 'classify')) return;
     setRoutesOpen(false);
     if (action === 'classify') {
       setInspection({ id, action: 'details', classifying: true });
@@ -200,6 +205,10 @@ const App: React.FC = () => {
     mapMode, stabMode, frozenHeading, groundAnchor, zoomLevel, setZoomLevel, panOffset,
     handleManualPan, handleSetStabMode, handleGhostEvent, handleMapModeChange, handleResetStab,
   } = useMapStabilization(ownship, prototypeSettings);
+  const recenterOnOwnship = useCallback(() => {
+    setFocusId(null);
+    handleResetStab();
+  }, [handleResetStab]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -225,6 +234,7 @@ const App: React.FC = () => {
   useEffect(() => { navModeRef.current = ownshipNavMode; }, [ownshipNavMode]);
 
   useEffect(() => {
+    if (bootstrapMode) return;
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -330,7 +340,7 @@ const App: React.FC = () => {
             stabMode={stabMode}
             setStabMode={focusedContact ? keepFocus : handleSetStabMode}
             frozenHeading={frozenHeading}
-            onResetStab={() => { setFocusId(null); handleResetStab(); }}
+            onResetStab={recenterOnOwnship}
             groundAnchor={groundAnchor}
             onGhostEvent={focusedContact ? undefined : handleGhostEvent}
           />
@@ -347,7 +357,7 @@ const App: React.FC = () => {
           ownship={ownship}
           stabMode={stabMode}
           setStabMode={handleSetStabMode}
-          onResetStab={handleResetStab}
+          onResetStab={recenterOnOwnship}
         />
       </div>
 
@@ -382,6 +392,16 @@ const App: React.FC = () => {
           onExitFocus={() => setFocusId(null)}
         />
       </div>
+
+      {peer.calStatus && (
+        <div className="pointer-events-none absolute bottom-36 left-3 z-40 max-w-xs">
+          <SigmaStatus level={peer.calRejected || peer.calStatus === 'disconnected' ? 'warning' : 'information'}>
+            {peer.calStatus === 'ready' ? 'Synthetic CAL connected'
+              : peer.calStatus === 'connecting' ? 'Connecting to the synthetic CAL' : 'Synthetic CAL disconnected'}
+            {peer.calRejected && ' · Publication rejected'}
+          </SigmaStatus>
+        </div>
+      )}
 
       <div style={{ transformOrigin: 'bottom left' }} className="absolute inset-0 pointer-events-none">
         {origin && <OwnshipPanel ownship={ownship} origin={origin} prototypeSettings={prototypeSettings} />}

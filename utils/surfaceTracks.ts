@@ -13,6 +13,9 @@ export interface SurfaceTrack extends Entity {
   heading: number;
   speed: number;
   observedAt?: string;
+  received?: true;
+  speedAvailable?: boolean;
+  courseAvailable?: boolean;
 }
 
 export function isSurfaceTrack(entity: Entity): entity is SurfaceTrack {
