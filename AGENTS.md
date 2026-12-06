@@ -65,3 +65,7 @@ This codebase supports working on multiple branches simultaneously via **Git Wor
 ## SIGMA SDK adoption
 
 FakeMS is the Bootstrap HMI reference. Preserve the existing layout, gestures, feedback, and observable behavior. Update reusable behavior in the versioned SIGMA packages, and keep FakeMS's layout, action catalogs, simulation and state here. Follow the shared HMI and applicable runtime contract rules before changing any integration. [SIGMA agent instructions](https://github.com/Flightworks/Sigma/blob/main/AGENTS.md) · [SDK adoption guide](docs/06-sigma-sdk.md)
+
+## Cross-repository SDK feedback workflow
+
+The canonical cross-repository workflow is documented in [SIGMA AGENTS.md](https://github.com/Flightworks/Sigma/blob/main/AGENTS.md#cross-repository-sdk-feedback-workflow). Apply it when deciding whether a change belongs in this app or the SDK. In particular, link shared SDK requests to SIGMA, keep application-only behavior here, and record the SDK version and integration evidence for each affected adoption. Retain FakeMS-specific HMI reference and regression requirements. All shared SDK evaluation examples must remain synthetic and non-operational.
