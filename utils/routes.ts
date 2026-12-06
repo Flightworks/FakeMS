@@ -43,10 +43,10 @@ export function removeWaypointFromRoutes(routes: LocalRoute[], id: string) {
     ? { ...route, waypointIds: route.waypointIds.filter(waypointId => waypointId !== id) } : route);
 }
 
-export function useLocalRoutes() {
+export function useLocalRoutes(storageKey = STORAGE_KEY) {
   const [routes, setRoutes] = useState(() => {
     try {
-      return parseRoutes(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
+      return parseRoutes(JSON.parse(localStorage.getItem(storageKey) ?? 'null'));
     } catch {
       return [];
     }
@@ -55,7 +55,7 @@ export function useLocalRoutes() {
   function saveRoutes(next: LocalRoute[]) {
     setRoutes(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(storageKey, JSON.stringify(next));
       setStorageFailed(false);
     } catch {
       setStorageFailed(true);

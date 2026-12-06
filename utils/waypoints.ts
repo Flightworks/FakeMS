@@ -40,9 +40,9 @@ function isLocalWaypoint(value: unknown): value is LocalWaypoint {
     && isGeoPosition(waypoint.position);
 }
 
-function loadWaypoints(): LocalWaypoint[] {
+function loadWaypoints(storageKey: string): LocalWaypoint[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
     if (Array.isArray(saved) && saved.every(isLocalWaypoint)) {
       return [...new Map(saved.map(waypoint => [waypoint.id, waypoint])).values()];
     }
@@ -52,16 +52,16 @@ function loadWaypoints(): LocalWaypoint[] {
   return INITIAL_WAYPOINTS;
 }
 
-export function useLocalWaypoints() {
-  const [waypoints, setWaypoints] = useState(loadWaypoints);
+export function useLocalWaypoints(storageKey = STORAGE_KEY) {
+  const [waypoints, setWaypoints] = useState(() => loadWaypoints(storageKey));
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(waypoints));
+      localStorage.setItem(storageKey, JSON.stringify(waypoints));
     } catch {
       // The current session remains usable when storage is unavailable.
     }
-  }, [waypoints]);
+  }, [waypoints, storageKey]);
 
   return [waypoints, setWaypoints] as const;
 }
