@@ -16,7 +16,7 @@ import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode,
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
-import { bootstrapMode, bootstrapRouteStorage, bootstrapWaypointStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
+import { bootstrapMode, bootstrapRouteStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
 import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
 import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 import { removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
@@ -60,8 +60,10 @@ const App: React.FC = () => {
   const [startingEntities] = useState(initialEntities);
   const { entities, setEntities } = useSimulation(startingEntities, ownship, setOwnship, ownshipNavMode);
   const omsWaypoints = useOmsWaypoints();
-  const [localWaypoints, setLocalWaypoints] = useLocalWaypoints(bootstrapMode ? bootstrapWaypointStorage : undefined);
-  const peer = useBootstrapGeography(localWaypoints);
+  const [privateWaypoints, setPrivateWaypoints] = useLocalWaypoints(undefined, !bootstrapMode);
+  const peer = useBootstrapGeography();
+  const localWaypoints = bootstrapMode ? peer.localWaypoints : privateWaypoints;
+  const setLocalWaypoints = bootstrapMode ? peer.setLocalWaypoints : setPrivateWaypoints;
   const { routes, saveRoutes, storageFailed } = useLocalRoutes(bootstrapMode ? bootstrapRouteStorage : undefined);
   const [routeId, setRouteId] = useState('');
   const [routesOpen, setRoutesOpen] = useState(false);
@@ -400,6 +402,11 @@ const App: React.FC = () => {
               : peer.calStatus === 'connecting' ? 'Connecting to the synthetic CAL' : 'Synthetic CAL disconnected'}
             {peer.calRejected && ' · Publication rejected'}
           </SigmaStatus>
+        </div>
+      )}
+      {peer.checkpointFailed && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50">
+          <SigmaStatus level="critical">Could not save or restore the geographic exchange.</SigmaStatus>
         </div>
       )}
 

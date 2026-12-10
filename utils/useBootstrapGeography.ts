@@ -1,52 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SetStateAction } from 'react';
 import {
   geographicDisplayPosition, isUciWaypointMessage, UCI_GEOGRAPHIC_SCHEMA_VERSION,
 } from '@flightworks/sigma-contracts/uci-geographic';
 import type { UciWaypointMessage } from '@flightworks/sigma-contracts/uci-geographic';
 import {
-  createBroadcastGeographicLink, createGeographicExchange, WAYPOINT_TOPIC,
+  createBroadcastGeographicLink, createGeographicExchange, createLocalGeographicLink, WAYPOINT_TOPIC,
 } from '@flightworks/sigma-interop/geographic-exchange';
 import type { GeographicExchange, GeographicFrame } from '@flightworks/sigma-interop/geographic-exchange';
 import { createOwpGeographicLink } from '@flightworks/sigma-interop/owp-geographic';
 import { bootstrapPeerSystemId as peerId, fakeMsSystemId as systemId } from './geographicIdentity';
 import type { DisplayWaypoint, LocalWaypoint } from './waypoints';
+import { initialWaypoints, readStoredWaypoints } from './waypoints';
 import { receivedSurfaceTrack, type SurfaceTrack } from './surfaceTracks';
 
 export const bootstrapMode = import.meta.env.MODE === 'bootstrap';
-export const bootstrapWaypointStorage = 'fakems.bootstrap.local-waypoints.v1';
 export const bootstrapRouteStorage = 'fakems.bootstrap.local-routes.v1';
-const publishedStorage = 'fakems.bootstrap.published-waypoints.v1';
+const legacyWaypointStorage = 'fakems.bootstrap.local-waypoints.v1';
+const legacyPublishedStorage = 'fakems.bootstrap.published-waypoints.v1';
+const displayStorage = 'fakems.bootstrap.waypoint-display.v2';
 const radiansPerDegree = Math.PI / 180;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function readPublished(): Map<string, UciWaypointMessage> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(publishedStorage) ?? '[]');
-    if (Array.isArray(stored)) {
-      return new Map(stored.filter((entry): entry is [string, UciWaypointMessage] =>
-        Array.isArray(entry) && typeof entry[0] === 'string' && isUciWaypointMessage(entry[1])
-        && entry[1].OpPoint.MessageHeader.SystemID.UUID === systemId));
-    }
-  } catch {
-    // The local demonstration can run without a previous persisted session.
-  }
-  return new Map();
-}
-
-function waypointMessage(point: LocalWaypoint, previous?: UciWaypointMessage): UciWaypointMessage | null {
+function waypointMessage(point: LocalWaypoint, previous?: UciWaypointMessage): UciWaypointMessage {
   const prior = previous?.OpPoint;
   const priorData = prior?.MessageData;
-  const fixed = priorData?.PointChoice.Point.Position.FixedPoint;
   const Latitude = point.position.lat * radiansPerDegree;
   const Longitude = (point.position.lon === 180 ? -180 : point.position.lon) * radiansPerDegree;
   const DescriptiveLabel = /^[ -~]+$/.test(point.label) ? point.label : undefined;
-  if (prior?.ObjectState !== 'REMOVED' && fixed?.Latitude === Latitude && fixed.Longitude === Longitude
-    && priorData?.OpPointID.DescriptiveLabel === DescriptiveLabel) return null;
 
   const localId = point.id.slice(3);
-  const UUID = priorData?.OpPointID.UUID ?? (uuid.test(localId) ? localId : crypto.randomUUID());
+  const UUID = priorData?.OpPointID.UUID ?? (uuid.test(localId) ? localId
+    : localStorage.getItem(`${displayStorage}/object-ids/${point.id}`) ?? crypto.randomUUID());
   const Timestamp = nextTimestamp(prior?.MessageHeader.Timestamp);
-  return {
+  const message: UciWaypointMessage = {
     OpPoint: {
       SecurityInformation: { Classification: 'U', OwnerProducer: [{ GovernmentIdentifier: 'FGI' }] },
       MessageHeader: { SystemID: { UUID: systemId }, Timestamp, SchemaVersion: UCI_GEOGRAPHIC_SCHEMA_VERSION, Mode: 'SIMULATION' },
@@ -58,10 +45,57 @@ function waypointMessage(point: LocalWaypoint, previous?: UciWaypointMessage): U
       },
     },
   };
+  saveDisplayIdentity(point.id, UUID);
+  if (DescriptiveLabel === undefined) localStorage.setItem(`${displayStorage}/${UUID}/labels/${Timestamp}`, point.label);
+  return message;
 }
 
 function nextTimestamp(previous?: string) {
   return new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString();
+}
+
+function saveDisplayIdentity(id: string, objectId: string) {
+  if (id !== `wp-${objectId}`) {
+    localStorage.setItem(`${displayStorage}/object-ids/${id}`, objectId);
+    localStorage.setItem(`${displayStorage}/${objectId}/id`, id);
+  }
+}
+
+function localDisplay({ OpPoint }: UciWaypointMessage): LocalWaypoint {
+  const { OpPointID, PointChoice } = OpPoint.MessageData;
+  const id = OpPointID.UUID;
+  return {
+    id: localStorage.getItem(`${displayStorage}/${id}/id`) ?? `wp-${id}`,
+    position: geographicDisplayPosition(PointChoice.Point.Position.FixedPoint),
+    label: OpPointID.DescriptiveLabel ?? localStorage.getItem(`${displayStorage}/${id}/labels/${OpPoint.MessageHeader.Timestamp}`)
+      ?? OpPointID.UUID,
+    provenance: 'local',
+  };
+}
+
+function restoreLegacyWaypoints(): UciWaypointMessage[] {
+  const raw: unknown = JSON.parse(localStorage.getItem(legacyPublishedStorage) ?? '[]');
+  if (!Array.isArray(raw)) throw new TypeError('Invalid legacy waypoint checkpoint');
+  const legacy = new Map(raw.filter((entry): entry is [string, UciWaypointMessage] =>
+    Array.isArray(entry) && typeof entry[0] === 'string' && isUciWaypointMessage(entry[1])
+    && entry[1].OpPoint.MessageHeader.SystemID.UUID.toLowerCase() === systemId));
+  for (const [id, { OpPoint }] of legacy) saveDisplayIdentity(id, OpPoint.MessageData.OpPointID.UUID);
+
+  const local = readStoredWaypoints(legacyWaypointStorage) ?? (legacy.size ? undefined : initialWaypoints);
+  if (!local) return [...legacy.values()];
+  const active = new Map(local.map(point => [point.id, point]));
+  const result: UciWaypointMessage[] = [];
+  for (const [id, previous] of legacy) {
+    const point = active.get(id);
+    const { OpPoint } = previous;
+    if (OpPoint.ObjectState === 'REMOVED') result.push(previous);
+    else if (!point) result.push({ OpPoint: { ...OpPoint, ObjectState: 'REMOVED',
+      MessageHeader: { ...OpPoint.MessageHeader, Timestamp: nextTimestamp(OpPoint.MessageHeader.Timestamp) } } });
+    else result.push(waypointMessage(point, previous));
+    active.delete(id);
+  }
+  for (const point of active.values()) result.push(waypointMessage(point));
+  return result;
 }
 
 function receivedObjects(frames: GeographicFrame[]) {
@@ -84,20 +118,21 @@ function receivedObjects(frames: GeographicFrame[]) {
   return { waypoints, tracks };
 }
 
-export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
+export function useBootstrapGeography() {
   const exchange = useRef<GeographicExchange | null>(null);
-  const published = useRef(new Map<string, UciWaypointMessage>());
-  const republish = useRef(false);
+  const canTransmit = useRef(false);
+  const [localWaypoints, showLocalWaypoints] = useState<LocalWaypoint[]>([]);
   const [frames, setFrames] = useState<GeographicFrame[]>([]);
-  const [transport, setTransport] = useState<'local' | 'connecting' | 'ready' | 'disconnected'>();
+  const [calStatus, setCalStatus] = useState<'connecting' | 'ready' | 'disconnected'>();
   const [calRejected, setCalRejected] = useState(false);
+  const [checkpointFailed, setCheckpointFailed] = useState(false);
 
   useEffect(() => {
     const mode = new URLSearchParams(location.search).get('sigma');
-    if (!bootstrapMode || mode === 'oms') return;
+    if (!bootstrapMode) return;
     const cal = mode === 'owp-geographic';
-    if (cal ? typeof WebSocket === 'undefined' : typeof BroadcastChannel === 'undefined') return;
-    published.current = readPublished();
+    const receiveOnly = mode === 'oms';
+    if (cal ? typeof WebSocket === 'undefined' : !receiveOnly && typeof BroadcastChannel === 'undefined') return;
     let active = true;
     const url = new URL(`${import.meta.env.BASE_URL}owp`, location.origin);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -105,71 +140,89 @@ export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
       url, systemId, serviceId: 'sigma-geographic-b',
       onError: reason => {
         if (reason.startsWith('-ERR ')) setCalRejected(true);
-        else setTransport('disconnected');
+        else {
+          canTransmit.current = false;
+          setCalStatus('disconnected');
+        }
       },
     }) : undefined;
-    const link = owp ?? createBroadcastGeographicLink();
-    const instance = createGeographicExchange(link, {
-      systemId, acceptSource: source => source === peerId,
-      getPublishedState: () => [...published.current.values()],
-    });
-    exchange.current = instance;
-    const unsubscribe = instance.subscribe(() => setFrames(instance.snapshot()));
+    const link = owp ?? (receiveOnly ? createLocalGeographicLink() : createBroadcastGeographicLink());
+    let instance: GeographicExchange | undefined;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      instance = createGeographicExchange(link, {
+        systemId, acceptSource: source => !receiveOnly && source === peerId,
+        checkpoint: { storage: localStorage, key: 'fakems.bootstrap.geographic.v2', migrate: restoreLegacyWaypoints },
+        onCheckpointError: () => setCheckpointFailed(true),
+      });
+      const current = instance;
+      unsubscribe = current.subscribe(() => setFrames(current.snapshot()));
+      setFrames(current.snapshot());
+      showLocalWaypoints(readOwnedWaypoints(current).map(localDisplay));
+      canTransmit.current = !owp;
+      if (!owp && !receiveOnly) current.synchronize(peerId);
+    } catch {
+      instance?.close();
+      link.close();
+      setCheckpointFailed(true);
+      return;
+    }
+    const current = instance;
+    exchange.current = current;
     if (owp) {
-      setTransport('connecting');
+      setCalStatus('connecting');
       void owp.ready.then(() => {
         if (!active) return;
-        republish.current = true;
-        setTransport('ready');
-      }, () => { if (active) setTransport('disconnected'); });
-    } else {
-      setTransport('local');
-      instance.requestSnapshot(peerId);
+        try {
+          current.reannounce();
+          canTransmit.current = true;
+          setCalStatus('ready');
+        } catch {
+          setCalStatus('disconnected');
+        }
+      }, () => { if (active) setCalStatus('disconnected'); });
     }
     return () => {
       active = false;
-      unsubscribe();
-      instance.close();
+      unsubscribe?.();
+      current.close();
       link.close();
       exchange.current = null;
     };
   }, []);
 
-  useEffect(() => {
+  const setLocalWaypoints = useCallback((update: SetStateAction<LocalWaypoint[]>) => {
     const instance = exchange.current;
-    if (!instance || (transport !== 'local' && transport !== 'ready')) return;
-    const changes: UciWaypointMessage[] = [];
-    const activeIds = new Set(localWaypoints.map(point => point.id));
-    for (const [id, message] of published.current) {
-      if (activeIds.has(id) || message.OpPoint.ObjectState === 'REMOVED') continue;
-      const OpPoint = { ...message.OpPoint, ObjectState: 'REMOVED' as const,
-        MessageHeader: { ...message.OpPoint.MessageHeader, Timestamp: nextTimestamp(message.OpPoint.MessageHeader.Timestamp) } };
-      published.current.set(id, { OpPoint });
-      changes.push({ OpPoint });
-    }
-    for (const point of localWaypoints) {
-      const message = waypointMessage(point, published.current.get(point.id));
-      if (!message) continue;
-      published.current.set(point.id, message);
-      changes.push(message);
-    }
-    if (changes.length) {
-      try {
-        localStorage.setItem(publishedStorage, JSON.stringify([...published.current]));
-      } catch {
-        // Publication and recovery from this live session remain available.
-      }
-    }
-    const messages = republish.current ? published.current.values() : changes;
-    republish.current = false;
+    if (!instance) return;
     try {
-      for (const message of messages) instance.publish(message);
-    } catch (problem) {
-      if (transport !== 'ready') throw problem;
-      setTransport('disconnected');
+      const prior = readOwnedWaypoints(instance).map(message => ({ message, display: localDisplay(message) }));
+      const byId = new Map(prior.map(entry => [entry.display.id, entry]));
+      const previous = prior.map(entry => entry.display);
+      const next = new Map((typeof update === 'function' ? update(previous) : update).map(point => [point.id, point]));
+      for (const { message, display } of prior) {
+        if (!next.has(display.id)) instance.withdraw(WAYPOINT_TOPIC, message.OpPoint.MessageData.OpPointID.UUID, canTransmit.current);
+      }
+      for (const point of next.values()) {
+        const entry = byId.get(point.id);
+        if (entry?.display === point) continue;
+        instance.publish(waypointMessage(point, entry?.message), canTransmit.current);
+      }
+      setCheckpointFailed(false);
+    } catch {
+      setCheckpointFailed(true);
     }
-  }, [localWaypoints, transport]);
+    try {
+      showLocalWaypoints(readOwnedWaypoints(instance).map(localDisplay));
+    } catch {
+      setCheckpointFailed(true);
+    }
+  }, []);
 
   const objects = useMemo(() => receivedObjects(frames), [frames]);
-  return { ...objects, calStatus: transport === 'local' ? undefined : transport, calRejected };
+  return { ...objects, localWaypoints, setLocalWaypoints, calStatus, calRejected, checkpointFailed };
+}
+
+function readOwnedWaypoints(instance: GeographicExchange): UciWaypointMessage[] {
+  return instance.ownedSnapshot().flatMap(frame => frame.topic === WAYPOINT_TOPIC && frame.message.OpPoint.ObjectState !== 'REMOVED'
+    ? [frame.message] : []);
 }
