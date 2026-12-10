@@ -16,7 +16,7 @@ export type DisplayWaypoint = LocalWaypoint | (Omit<LocalWaypoint, 'provenance'>
 export type WaypointAction = 'details' | 'edit' | 'move' | 'delete';
 
 const STORAGE_KEY = 'fakems.local-waypoints.v1';
-const INITIAL_WAYPOINTS: LocalWaypoint[] = [
+export const initialWaypoints: readonly LocalWaypoint[] = [
   { id: 'wp-1', label: 'G01', position: { lat: 34.1, lon: -118.2 }, provenance: 'local' },
   { id: 'wp-2', label: 'BRAVO', position: { lat: 34.08, lon: -118.15 }, provenance: 'local' },
 ];
@@ -40,28 +40,33 @@ function isLocalWaypoint(value: unknown): value is LocalWaypoint {
     && isGeoPosition(waypoint.position);
 }
 
-function loadWaypoints(storageKey: string): LocalWaypoint[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-    if (Array.isArray(saved) && saved.every(isLocalWaypoint)) {
-      return [...new Map(saved.map(waypoint => [waypoint.id, waypoint])).values()];
-    }
-  } catch {
-    // Storage can be unavailable or contain an invalid previous value.
-  }
-  return INITIAL_WAYPOINTS;
+export function readStoredWaypoints(storageKey: string): LocalWaypoint[] | undefined {
+  const saved = localStorage.getItem(storageKey);
+  if (saved === null) return;
+  const value: unknown = JSON.parse(saved);
+  if (!Array.isArray(value) || !value.every(isLocalWaypoint)) throw new TypeError('Invalid saved waypoints');
+  return [...new Map(value.map(waypoint => [waypoint.id, waypoint])).values()];
 }
 
-export function useLocalWaypoints(storageKey = STORAGE_KEY) {
+function loadWaypoints(storageKey: string): LocalWaypoint[] {
+  try {
+    return readStoredWaypoints(storageKey) ?? [...initialWaypoints];
+  } catch {
+    return [...initialWaypoints];
+  }
+}
+
+export function useLocalWaypoints(storageKey = STORAGE_KEY, enabled = true) {
   const [waypoints, setWaypoints] = useState(() => loadWaypoints(storageKey));
 
   useEffect(() => {
+    if (!enabled) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify(waypoints));
     } catch {
       // The current session remains usable when storage is unavailable.
     }
-  }, [waypoints, storageKey]);
+  }, [waypoints, storageKey, enabled]);
 
   return [waypoints, setWaypoints] as const;
 }

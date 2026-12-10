@@ -72,7 +72,7 @@ async function desktopJourney(browser, url) {
     await expect(compass).toHaveAttribute('title', 'Active: NORTH UP');
     await stab.click();
     await expect(stab).toHaveText(/H\/C/);
-    await compass.click();
+    if (await compass.getAttribute('title') === 'Active: NORTH UP') await compass.click();
 
     await page.mouse.move(250, 440);
     await page.mouse.down();
@@ -151,7 +151,7 @@ async function desktopJourney(browser, url) {
   }
 }
 
-async function touchJourney(browser, url) {
+async function touchJourney(browser, url, historical = false) {
   const { page, context } = await openPage(browser, url, { width: 1024, height: 768 }, true);
   try {
     const cdp = await context.newCDPSession(page);
@@ -164,13 +164,20 @@ async function touchJourney(browser, url) {
     await expect(radial).toBeVisible();
     await page.touchscreen.tap(920, 160);
     await expect(radial).toBeHidden();
+    const vibration = await page.evaluate(() => window.parityVibrations);
 
     await touch('touchStart', [{ x: 500, y: 540 }]);
     await touch('touchCancel');
-    await expect(radial).toBeVisible();
-    await page.touchscreen.tap(920, 160);
-    await expect(radial).toBeHidden();
-    const vibration = await page.evaluate(() => window.parityVibrations);
+    if (historical) {
+      await expect(radial).toBeVisible();
+      await page.touchscreen.tap(920, 160);
+      await expect(radial).toBeHidden();
+    } else {
+      // Wait past the configured hold delay to catch a timer left over after cancellation.
+      await page.waitForTimeout(1200);
+      await expect(radial).toBeHidden();
+      assert.deepEqual(await page.evaluate(() => window.parityVibrations), vibration);
+    }
 
     await touch('touchStart', [{ x: 460, y: 520, id: 1 }, { x: 560, y: 520, id: 2 }]);
     await touch('touchMove', [{ x: 407, y: 515, id: 1 }, { x: 613, y: 515, id: 2 }]);
@@ -198,10 +205,11 @@ async function touchJourney(browser, url) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const compass = page.locator('[title^="Active:"]');
     const swipe = { open: await input.isVisible(), orientation: await compass.getAttribute('title') };
-    if (swipe.open) await row.tap();
+    if (historical && swipe.open) await row.tap();
+    if (!historical) assert.deepEqual(swipe, { open: false, orientation: 'Active: NORTH UP' });
     await expect(compass).toHaveAttribute('title', 'Active: NORTH UP');
     await expect(input).toBeHidden();
-    return { vibration, zoom, swipe };
+    return { vibration, zoom };
   } finally {
     await context.close();
   }
@@ -216,7 +224,7 @@ test('FakeMS SDK integration preserves desktop and touch interactions and presen
     const desktopBaseline = await desktopJourney(browser, baselineUrl);
     const desktopAdoption = await desktopJourney(browser, candidateUrl);
     assert.deepEqual(desktopAdoption, desktopBaseline);
-    const touchBaseline = await touchJourney(browser, baselineUrl);
+    const touchBaseline = await touchJourney(browser, baselineUrl, true);
     const touchAdoption = await touchJourney(browser, candidateUrl);
     assert.deepEqual(touchAdoption, touchBaseline);
   } finally {
