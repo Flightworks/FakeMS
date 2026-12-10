@@ -59,6 +59,34 @@ function qakToggle(page) {
   return page.getByRole('button').filter({ has: page.locator('svg.lucide-menu, svg.lucide-x') }).first();
 }
 
+for (const orientation of ['HEADING UP', 'NORTH UP']) {
+  test(`recentering after a drag preserves ${orientation}`, async t => {
+    const page = await openPage(t, { width: 1280, height: 800 });
+    const compass = page.locator('[title^="Active:"]');
+    const stab = page.locator('button').filter({ hasText: 'STAB' }).filter({ hasNotText: 'STABLN' });
+    await qakToggle(page).click();
+    if (orientation === 'NORTH UP') {
+      await compass.click();
+      await page.getByRole('button', { name: /STABLN/ }).click();
+      await page.getByRole('button', { name: /^Snap Recenter/ }).click();
+      await page.getByRole('button', { name: /^Freeze HDG/ }).click();
+      await page.getByRole('button', { name: 'Close stabilization options' }).click();
+    }
+    await expect(compass).toHaveAttribute('title', `Active: ${orientation}`);
+    await expect(stab).toHaveText(/H\/C/);
+    await page.mouse.move(250, 440);
+    await page.mouse.down();
+    await page.mouse.move(1180, 440, { steps: 16 });
+    await page.mouse.up();
+    await expect(stab).toHaveText(/GND/);
+    await expect(compass).toHaveAttribute('title', 'Active: NORTH UP');
+    if (orientation === 'HEADING UP') await page.getByTitle('Recenter Map on Ownship').click();
+    else await stab.click();
+    await expect(stab).toHaveText(/H\/C/);
+    await expect(compass).toHaveAttribute('title', `Active: ${orientation}`);
+  });
+}
+
 async function runCommand(page, query, label, status) {
   await page.mouse.move(1, 1);
   await page.keyboard.press('Control+k');
