@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isUciWaypointMessage, UCI_GEOGRAPHIC_SCHEMA_VERSION } from '@flightworks/sigma-contracts/uci-geographic';
+import {
+  geographicDisplayPosition, isUciWaypointMessage, UCI_GEOGRAPHIC_SCHEMA_VERSION,
+} from '@flightworks/sigma-contracts/uci-geographic';
 import type { UciWaypointMessage } from '@flightworks/sigma-contracts/uci-geographic';
 import {
   createBroadcastGeographicLink, createGeographicExchange, WAYPOINT_TOPIC,
 } from '@flightworks/sigma-interop/geographic-exchange';
 import type { GeographicExchange, GeographicFrame } from '@flightworks/sigma-interop/geographic-exchange';
 import { createOwpGeographicLink } from '@flightworks/sigma-interop/owp-geographic';
-import { EntityType } from '../types';
+import { bootstrapPeerSystemId as peerId, fakeMsSystemId as systemId } from './geographicIdentity';
 import type { DisplayWaypoint, LocalWaypoint } from './waypoints';
-import type { SurfaceTrack } from './surfaceTracks';
+import { receivedSurfaceTrack, type SurfaceTrack } from './surfaceTracks';
 
 export const bootstrapMode = import.meta.env.MODE === 'bootstrap';
 export const bootstrapWaypointStorage = 'fakems.bootstrap.local-waypoints.v1';
 export const bootstrapRouteStorage = 'fakems.bootstrap.local-routes.v1';
-const systemId = '242cc15a-9089-4082-8000-7dfaee7e73d0';
-const peerId = '9947ee68-01a0-4ed8-98d7-b5aca0ddb06e';
 const publishedStorage = 'fakems.bootstrap.published-waypoints.v1';
 const radiansPerDegree = Math.PI / 180;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -71,35 +71,15 @@ function receivedObjects(frames: GeographicFrame[]) {
     if (frame.topic === WAYPOINT_TOPIC) {
       const { MessageHeader, MessageData } = frame.message.OpPoint;
       const { OpPointID, PointChoice } = MessageData;
-      const { Latitude, Longitude } = PointChoice.Point.Position.FixedPoint;
       waypoints.push({
         id: `rx-wp-${MessageHeader.SystemID.UUID.toLowerCase()}-${OpPointID.UUID.toLowerCase()}`,
         label: OpPointID.DescriptiveLabel ?? OpPointID.UUID,
-        position: { lat: Latitude / radiansPerDegree, lon: Longitude / radiansPerDegree },
+        position: geographicDisplayPosition(PointChoice.Point.Position.FixedPoint),
         provenance: 'received',
       });
       continue;
     }
-    const { MessageHeader, MessageData } = frame.message.Entity;
-    const { EntityID, Kinematics } = MessageData;
-    const { Latitude, Longitude } = Kinematics.Position.FixedPositionType.FixedPoint;
-    const velocity = Kinematics.Velocity;
-    const speed = velocity ? Math.hypot(velocity.NorthSpeed, velocity.EastSpeed) * 3600 / 1852 : 0;
-    const heading = velocity ? (Math.atan2(velocity.EastSpeed, velocity.NorthSpeed) / radiansPerDegree + 360) % 360 : 0;
-    tracks.push({
-      id: `rx-surface-${MessageHeader.SystemID.UUID.toLowerCase()}-${EntityID.UUID.toLowerCase()}`,
-      type: EntityType.SURFACE_TRACK,
-      label: EntityID.DescriptiveLabel ?? EntityID.UUID,
-      trackNumber: parseInt(EntityID.UUID.slice(-4), 16) % 10000,
-      classification: 'unknown',
-      position: { lat: Latitude / radiansPerDegree, lon: Longitude / radiansPerDegree },
-      heading,
-      speed: Number.isFinite(speed * 10) ? Math.round(speed * 10) / 10 : 0,
-      observedAt: Kinematics.KinematicsTimeStamp,
-      received: true,
-      speedAvailable: !!velocity && Number.isFinite(speed * 10),
-      courseAvailable: speed > 0 && Number.isFinite(speed),
-    });
+    tracks.push(receivedSurfaceTrack(frame.message));
   }
   return { waypoints, tracks };
 }

@@ -70,7 +70,7 @@ const App: React.FC = () => {
   const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
   const waypoints = useMemo<DisplayWaypoint[]>(() => [
     ...localWaypoints,
-    ...omsWaypoints.map(({ id, label, position }) => ({ id, label, position, provenance: 'received' as const })),
+    ...omsWaypoints,
     ...peer.waypoints,
   ], [localWaypoints, omsWaypoints, peer.waypoints]);
 

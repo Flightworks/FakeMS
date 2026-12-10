@@ -65,6 +65,9 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   await expect(marker).toBeVisible();
   await page.reload();
   await expect(marker).toBeVisible();
+  await page.goto(appUrl + '?sigma=oms');
+  await expect(page.locator('.fakems-offline-grid .leaflet-tile').first()).toBeVisible();
+  await expect(marker).toBeVisible();
   assert.equal(await page.evaluate(() => caches.has('fake-ms:/bootstrap-fakems/:shell:old')), false);
   assert.equal(await page.evaluate(async () => {
     const cache = await caches.open('bootstrap-sibling-shell');
