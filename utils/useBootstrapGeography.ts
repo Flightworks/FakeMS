@@ -193,7 +193,8 @@ export function useBootstrapGeography() {
 
   const setLocalWaypoints = useCallback((update: SetStateAction<LocalWaypoint[]>) => {
     const instance = exchange.current;
-    if (!instance) return;
+    if (!instance) return false;
+    let saved = true;
     try {
       const prior = readOwnedWaypoints(instance).map(message => ({ message, display: localDisplay(message) }));
       const byId = new Map(prior.map(entry => [entry.display.id, entry]));
@@ -209,13 +210,16 @@ export function useBootstrapGeography() {
       }
       setCheckpointFailed(false);
     } catch {
+      saved = false;
       setCheckpointFailed(true);
     }
     try {
       showLocalWaypoints(readOwnedWaypoints(instance).map(localDisplay));
     } catch {
       setCheckpointFailed(true);
+      return false;
     }
+    return saved;
   }, []);
 
   const objects = useMemo(() => receivedObjects(frames), [frames]);
