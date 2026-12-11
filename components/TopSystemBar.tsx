@@ -15,6 +15,8 @@ interface TopSystemBarProps {
   setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
   focusLabel?: string;
   onExitFocus?: () => void;
+  guidanceLabel?: string;
+  onCancelGuidance?: () => void;
 }
 
 const StatusBlock = ({
@@ -315,21 +317,23 @@ const HmiToolbox = ({ gestureSettings, setGestureSettings, onClose }: {
 };
 
 // ── SIM CONTROL WIDGET ────────────────────────────────────────────────────────
-const SimControlWidget = ({ navMode, onToggle, isOpen, focusLabel, onExitFocus }: {
+const SimControlWidget = ({ navMode, onToggle, isOpen, focusLabel, onExitFocus, guidanceLabel, onCancelGuidance }: {
   navMode: NavMode;
   onToggle: () => void;
   isOpen: boolean;
   focusLabel?: string;
   onExitFocus?: () => void;
+  guidanceLabel?: string;
+  onCancelGuidance?: () => void;
 }) => {
   return (
     <div className="relative">
-      <button type="button" onClick={focusLabel ? onExitFocus : onToggle}
-        aria-label={focusLabel ? `NAV Focus ${focusLabel}. Exit focus` : undefined}
+      <button type="button" onClick={focusLabel ? onExitFocus : guidanceLabel ? onCancelGuidance : onToggle}
+        aria-label={focusLabel ? `NAV Focus ${focusLabel}. Exit focus` : guidanceLabel ? `NAV Direct-To ${guidanceLabel}. Cancel guidance` : undefined}
         className="cursor-pointer border-0 bg-transparent p-0 transition-transform active:scale-95">
         <StatusBlock
           label="NAV"
-          value={focusLabel ? 'FOCUS' : navMode === NavMode.SIM ? 'SIM ⚠' : 'REAL'}
+          value={focusLabel ? 'FOCUS' : guidanceLabel ? 'DCT' : navMode === NavMode.SIM ? 'SIM ⚠' : 'REAL'}
           status={navMode === NavMode.SIM ? 'warning' : 'active'}
         />
       </button>
@@ -517,7 +521,8 @@ const SimToolbox = ({ navMode, setNavMode, ownship, setOwnship, onClose }: {
 
 // ── MAIN TOP SYSTEM BAR ────────────────────────────────────────────────────────
 export const TopSystemBar: React.FC<TopSystemBarProps> = ({
-  systems, navMode, setNavMode, ownship, setOwnship, gestureSettings, setGestureSettings, focusLabel, onExitFocus
+  systems, navMode, setNavMode, ownship, setOwnship, gestureSettings, setGestureSettings, focusLabel, onExitFocus,
+  guidanceLabel, onCancelGuidance
 }) => {
   const [openToolboxes, setOpenToolboxes] = useState<Set<string>>(new Set());
   const stopProp = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -555,6 +560,8 @@ export const TopSystemBar: React.FC<TopSystemBarProps> = ({
               isOpen={isSimOpen}
               focusLabel={focusLabel}
               onExitFocus={onExitFocus}
+              guidanceLabel={guidanceLabel}
+              onCancelGuidance={onCancelGuidance}
               onToggle={() => toggleToolbox('sim')}
             />
 

@@ -10,6 +10,14 @@ export interface LocalRoute {
 const STORAGE_KEY = 'fakems.local-routes.v1';
 export const MAX_ROUTE_NAME_LENGTH = MAX_WAYPOINT_LABEL_LENGTH;
 
+export function createLocalRoute(routes: readonly LocalRoute[]): LocalRoute {
+  const id = `route-${crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
+  const names = new Set(routes.map(route => route.name));
+  let number = routes.length + 1;
+  while (names.has(`Route ${number}`)) number += 1;
+  return { id, name: `Route ${number}`, waypointIds: [] };
+}
+
 export function parseRoutes(input: unknown): LocalRoute[] {
   if (!Array.isArray(input)) return [];
   const routes = new Map<string, LocalRoute>();
@@ -28,6 +36,24 @@ export function parseRoutes(input: unknown): LocalRoute[] {
 export function resolveRoute(route: LocalRoute | undefined, waypoints: readonly LocalWaypoint[]) {
   const byId = new Map(waypoints.map(point => [point.id, point]));
   return route?.waypointIds.map(id => byId.get(id)).filter((point): point is LocalWaypoint => !!point) ?? [];
+}
+
+export function appendRouteWaypoint(route: LocalRoute, waypointId: string): LocalRoute {
+  if (!waypointId.startsWith('wp-') || route.waypointIds.at(-1) === waypointId) return route;
+  return { ...route, waypointIds: [...route.waypointIds, waypointId] };
+}
+
+export function insertRouteWaypoint(route: LocalRoute, legIndex: number, waypointId: string): LocalRoute {
+  const { waypointIds } = route;
+  if (!Number.isInteger(legIndex) || legIndex < 0 || legIndex >= waypointIds.length - 1
+    || !waypointId.startsWith('wp-') || waypointIds[legIndex] === waypointId
+    || waypointIds[legIndex + 1] === waypointId) return route;
+
+  const insertionIndex = legIndex + 1;
+  return {
+    ...route,
+    waypointIds: [...waypointIds.slice(0, insertionIndex), waypointId, ...waypointIds.slice(insertionIndex)],
+  };
 }
 
 export function moveRouteStop(ids: string[], from: number, to: number) {

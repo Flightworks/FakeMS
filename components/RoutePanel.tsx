@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SigmaButton, SigmaPanel, SigmaSelect, SigmaStatus, SigmaTextField } from '@flightworks/sigma-ui';
 import { formatLeg, navigationLeg } from '../utils/navigation';
-import { MAX_ROUTE_NAME_LENGTH, moveRouteStop, type LocalRoute } from '../utils/routes';
+import { appendRouteWaypoint, createLocalRoute, MAX_ROUTE_NAME_LENGTH, moveRouteStop, type LocalRoute } from '../utils/routes';
 import type { LocalWaypoint } from '../utils/waypoints';
 
 export function RoutePanel({ routes, selected, waypoints, speed, storageFailed, onSelect, onSave, onClose }: {
@@ -24,10 +24,10 @@ export function RoutePanel({ routes, selected, waypoints, speed, storageFailed, 
     <SigmaPanel title="Routes" className="map-inspector">
       <div className="mb-3 flex flex-wrap gap-2">
         <SigmaButton tone="primary" onClick={() => {
-          const id = `route-${crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
-          onSave([...routes, { id, name: `Route ${routes.length + 1}`, waypointIds: [] }]);
+          const route = createLocalRoute(routes);
+          onSave([...routes, route]);
           setConfirmDelete(false);
-          onSelect(id);
+          onSelect(route.id);
         }}>New route</SigmaButton>
         <SigmaButton onClick={onClose}>Close</SigmaButton>
       </div>
@@ -59,6 +59,74 @@ export function RoutePanel({ routes, selected, waypoints, speed, storageFailed, 
   );
 }
 
+export function RouteWaypointPicker({ routes, selected, waypoints, waypoint, mode, onApply, onClose }: {
+  routes: LocalRoute[];
+  selected: string;
+  waypoints: LocalWaypoint[];
+  waypoint: LocalWaypoint;
+  mode: 'append' | 'insert';
+  onApply: (routeId: string, legIndex?: number) => void;
+  onClose: () => void;
+}) {
+  const [routeId, setRouteId] = useState(() => routes.find(route => route.id === selected)?.id ?? routes[0]?.id ?? '');
+  const [legIndex, setLegIndex] = useState('');
+  const route = routes.find(route => route.id === routeId);
+  const byId = new Map(waypoints.map(point => [point.id, point]));
+  const inserting = mode === 'insert';
+  const title = inserting ? 'Insert into route' : 'Add to route';
+  const legs = route?.waypointIds.slice(0, -1).flatMap((id, index) => {
+    const from = byId.get(id);
+    const to = byId.get(route.waypointIds[index + 1]);
+    if (!from || !to || from.id === waypoint.id || to.id === waypoint.id) return [];
+    return [{ index, from, to }];
+  }) ?? [];
+  const selectedLeg = legs.find(leg => String(leg.index) === legIndex);
+  const canAppend = route && appendRouteWaypoint(route, waypoint.id) !== route;
+  const canApply = inserting ? !!selectedLeg : !!canAppend;
+
+  return (
+    <SigmaPanel title={title} className="map-inspector">
+      <form className="space-y-3" onSubmit={event => {
+        event.preventDefault();
+        if (route && canApply) onApply(route.id, inserting ? selectedLeg?.index : undefined);
+      }} onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose();
+        }
+      }}>
+        <p>Waypoint: {waypoint.label}</p>
+        {routes.length > 0 && (
+          <SigmaSelect autoFocus label="Route" value={routeId} onChange={event => {
+            setRouteId(event.target.value);
+            setLegIndex('');
+          }}>
+            {routes.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+          </SigmaSelect>
+        )}
+        {inserting && legs.length > 0 && (
+          <SigmaSelect label="Route leg" value={legIndex} onChange={event => setLegIndex(event.target.value)}>
+            <option value="">Choose a leg</option>
+            {legs.map(({ index, from, to }) => (
+              <option key={index} value={index}>{index + 1}. {from.label} → {to.label}</option>
+            ))}
+          </SigmaSelect>
+        )}
+        {selectedLeg && (
+          <SigmaStatus>{selectedLeg.from.label} → {waypoint.label} → {selectedLeg.to.label}</SigmaStatus>
+        )}
+        {routes.length === 0 && <SigmaStatus>Create a route from the Routes panel first.</SigmaStatus>}
+        {route && inserting && legs.length === 0 && <SigmaStatus>No eligible leg in this route.</SigmaStatus>}
+        {route && !inserting && !canAppend && <SigmaStatus>This route already ends at {waypoint.label}.</SigmaStatus>}
+        <div className="flex flex-wrap gap-2">
+          <SigmaButton type="submit" tone="primary" disabled={!canApply}>{title}</SigmaButton>
+          <SigmaButton autoFocus={routes.length === 0} onClick={onClose}>Cancel</SigmaButton>
+        </div>
+      </form>
+    </SigmaPanel>
+  );
+}
+
 function RouteEditor({ route, waypoints, speed, onSave }: {
   route: LocalRoute; waypoints: LocalWaypoint[]; speed: number; onSave: (route: LocalRoute) => void;
 }) {
@@ -66,6 +134,7 @@ function RouteEditor({ route, waypoints, speed, onSave }: {
   const [waypointId, setWaypointId] = useState('');
   const byId = new Map(waypoints.map(point => [point.id, point]));
   const saveStops = (waypointIds: string[]) => onSave({ ...route, waypointIds });
+  const appendedRoute = appendRouteWaypoint(route, waypointId);
 
   return (
     <>
@@ -77,11 +146,11 @@ function RouteEditor({ route, waypoints, speed, onSave }: {
         <SigmaButton type="submit" disabled={!name.trim() || name.trim() === route.name}>Rename route</SigmaButton>
       </form>
       <div className="my-3 space-y-2">
-        <SigmaSelect label="Local waypoint" value={waypointId} onChange={event => setWaypointId(event.target.value)}>
-          <option value="">Choose a waypoint</option>
+        <SigmaSelect label="Route point" value={waypointId} onChange={event => setWaypointId(event.target.value)}>
+          <option value="">Choose a route point</option>
           {waypoints.map(point => <option key={point.id} value={point.id}>{point.label}</option>)}
         </SigmaSelect>
-        <SigmaButton disabled={!byId.has(waypointId)} onClick={() => saveStops([...route.waypointIds, waypointId])}>Add waypoint</SigmaButton>
+        <SigmaButton disabled={!byId.has(waypointId) || appendedRoute === route} onClick={() => onSave(appendedRoute)}>Add waypoint</SigmaButton>
       </div>
       <ol aria-label="Route waypoints" className="space-y-2">
         {route.waypointIds.map((id, index) => {

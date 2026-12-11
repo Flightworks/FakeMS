@@ -11,9 +11,17 @@ export enum EntityType {
   OWNSHIP = 'OWNSHIP',
   WAYPOINT = 'WAYPOINT',
   SURFACE_TRACK = 'SURFACE_TRACK',
+  SCENARIO_TRACK = 'SCENARIO_TRACK',
   ENEMY = 'ENEMY',
   FRIENDLY = 'FRIENDLY',
   AIRPORT = 'AIRPORT'
+}
+
+export const trackDomains = ['Air', 'Surface', 'Ground'] as const;
+export const trackIdentifications = ['Unknown', 'Suspect', 'Hostile', 'Friend', 'Neutral'] as const;
+export interface TrackPresentation {
+  domain: typeof trackDomains[number];
+  identification: typeof trackIdentifications[number];
 }
 
 export interface Position {
@@ -26,6 +34,7 @@ export interface Entity {
   type: EntityType;
   position: Position;
   label: string;
+  trackPresentation?: TrackPresentation;
 
   // Kinematics
   heading?: number;      // Current Heading (Degrees True)

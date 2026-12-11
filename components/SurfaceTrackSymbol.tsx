@@ -1,10 +1,13 @@
 import { VECTOR_PIXELS_PER_KNOT, type AmplifierVisibility, type SurfaceClassification, type SurfaceTrack } from '../utils/surfaceTracks';
 
-const appearance: Record<SurfaceClassification, { color: string; code: string }> = {
+export type SurfaceTrackDisplayClassification = SurfaceClassification | 'friend';
+
+const appearance: Record<SurfaceTrackDisplayClassification, { color: string; code: string }> = {
   neutral: { color: '#4ade80', code: 'N' },
   hostile: { color: '#f87171', code: 'H' },
   suspect: { color: '#fb923c', code: 'S' },
   unknown: { color: '#ffffff', code: 'U' },
+  friend: { color: '#67e8f9', code: 'F' },
 };
 
 const CENTER = 24;
@@ -16,9 +19,11 @@ function ScreenVector({ x, y, angle, length }: { x: number; y: number; angle: nu
 }
 
 export function SurfaceTrackSymbol({
-  classification, trackNumber, heading, speed, rotation, selected, showVector,
+  classification, trackNumber, label, heading, speed, rotation, selected, showVector,
   amplifiers = 'full', received, speedAvailable = true,
-}: Pick<SurfaceTrack, 'classification' | 'trackNumber' | 'heading' | 'speed' | 'received' | 'speedAvailable'> & {
+}: Pick<SurfaceTrack, 'trackNumber' | 'heading' | 'speed' | 'received' | 'speedAvailable'> & {
+  classification: SurfaceTrackDisplayClassification;
+  label?: string;
   rotation: number;
   selected: boolean;
   showVector: boolean;
@@ -27,8 +32,10 @@ export function SurfaceTrackSymbol({
   const { color, code } = appearance[classification];
   const angle = (heading + rotation) * Math.PI / 180;
   const radius = HALF_SQUARE / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)));
+  const shortLabel = label && label.length > 8 ? `${label.slice(0, 7)}…` : label;
+  const identifier = amplifiers === 'full' ? shortLabel ?? trackNumber : trackNumber;
   return (
-    <svg viewBox="0 0 48 48" role="img" aria-label={`${received ? 'Received synthetic' : 'Simulated'} surface track ${trackNumber}, ${classification}, ${speedAvailable ? `${speed} knots` : 'speed unavailable'}`}
+    <svg viewBox="0 0 48 48" role="img" aria-label={`${received ? 'Received synthetic' : 'Simulated'} surface track ${label ?? trackNumber}, ${classification}, ${speedAvailable ? `${speed} knots` : 'speed unavailable'}`}
       className="w-full h-full overflow-visible pointer-events-none drop-shadow-[0_0_2px_#020617]"
       style={{ color, transform: `rotate(${-rotation}deg)` }}>
       {showVector && speedAvailable && speed > 0 && <ScreenVector x={CENTER + Math.sin(angle) * radius} y={CENTER - Math.cos(angle) * radius}
@@ -37,7 +44,7 @@ export function SurfaceTrackSymbol({
       {selected && <rect x="14" y="14" width="20" height="20" fill="none" stroke="white" strokeWidth="1.5" />}
       {amplifiers !== 'symbol' && (
         <g className="font-mono font-bold" fontSize="10" fill="white" stroke="#020617" strokeWidth="2.5" paintOrder="stroke">
-          <text x="35" y="15">{trackNumber} {received ? 'RX' : code}</text>
+          <text x="35" y="15">{identifier} {received ? 'RX' : code}</text>
           {amplifiers === 'full' && speedAvailable && <text x="35" y="42">{speed} kt</text>}
         </g>
       )}

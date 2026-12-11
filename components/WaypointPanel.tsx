@@ -29,7 +29,7 @@ export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, o
   }
 
   return (
-    <SigmaPanel title={waypoint.label} className="map-inspector">
+    <SigmaPanel title={waypoint.label} className={action === 'details' ? 'map-infobox' : 'map-inspector'}>
       <p className="mb-2 text-sm text-slate-300">{editable ? 'Local waypoint' : 'Received waypoint · Read only'}</p>
       {action === 'edit' ? (
         <WaypointForm waypoint={waypoint} onCancel={showDetails} onSave={(label, position) => {

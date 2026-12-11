@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isGeoPosition } from '@flightworks/sigma-contracts';
+import { EntityType, type Entity } from '../types';
 import type { Position } from '../types';
 
 export interface LocalWaypoint {
@@ -14,6 +15,11 @@ export type DisplayWaypoint = LocalWaypoint | (Omit<LocalWaypoint, 'provenance'>
 });
 
 export type WaypointAction = 'details' | 'edit' | 'move' | 'delete';
+
+export function airportRouteWaypoint(entity: Entity): LocalWaypoint | undefined {
+  if (entity.type !== EntityType.AIRPORT) return undefined;
+  return { id: `wp-airport-${entity.id}`, label: entity.label, position: entity.position, provenance: 'local' };
+}
 
 const STORAGE_KEY = 'fakems.local-waypoints.v1';
 const INITIAL_WAYPOINTS: LocalWaypoint[] = [

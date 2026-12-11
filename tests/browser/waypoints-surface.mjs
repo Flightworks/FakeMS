@@ -94,8 +94,13 @@ function menuChooser(menu, tap) {
   };
 }
 
-async function sectorOffsets(menu) {
-  const sectors = await Promise.all(['INFO', 'WPT', 'VIEW'].map(label =>
+async function expectSectors(menu, labels) {
+  await expect(menu.locator('.sigma-pie-menu__choice > span:nth-child(2)')).toHaveText(labels);
+  await expect(menu.locator('.sigma-pie-menu__sectors > path')).toHaveCount(labels.length);
+}
+
+async function sectorOffsets(menu, objectSector) {
+  const sectors = await Promise.all(['INFO', objectSector, 'VIEW', 'NAV'].map(label =>
     menu.getByText(label, { exact: true }).locator('..').boundingBox()));
   return sectors.map(({ x, y }) => [Math.round(x - sectors[0].x), Math.round(y - sectors[0].y)]);
 }
@@ -114,9 +119,9 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   assert.ok(navBox.width >= 44 && navBox.height >= 44, 'Permanent Widget buttons use the 44 CSS px floor');
   const creationPoint = { x: 620, y: 565 };
   const choose = await mapMenu(page, creationPoint, (x, y) => page.mouse.click(x, y));
-  const mapSectorOffsets = await sectorOffsets(page.getByRole('group', { name: 'MAP ACTION' }));
-  await choose('WPT');
+  const mapSectorOffsets = await sectorOffsets(page.getByRole('group', { name: 'MAP ACTION' }), 'NEW');
   await choose('NEW');
+  await choose('NEW WAYPOINT');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   const id = await generated.getAttribute('data-entity-id');
@@ -127,8 +132,12 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await marker.click();
   const menu = page.getByRole('group', { name: await generated.getByText(/^WP-/).innerText(), exact: true });
   await expect(menu).toBeVisible();
-  await expect(panel).toBeHidden();
-  assert.deepEqual(await sectorOffsets(menu), mapSectorOffsets);
+  await expect(panel).toBeVisible();
+  await page.mouse.click(100, 160);
+  await expect(menu).toBeHidden();
+  await expect(panel).toBeVisible();
+  await marker.click();
+  assert.deepEqual(await sectorOffsets(menu, 'WPT'), mapSectorOffsets);
   const chooseWaypoint = menuChooser(menu, (x, y) => page.mouse.click(x, y));
   await chooseWaypoint('WPT');
   await chooseWaypoint('EDIT');
@@ -185,16 +194,25 @@ test('touch waypoint drop and move work on a phone-sized viewport', async t => {
   const tap = (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y));
   const creationPoint = { x: 98, y: 590 };
   const choose = await mapMenu(page, creationPoint, tap, touch);
-  await choose('WPT');
   await choose('NEW');
+  await choose('NEW WAYPOINT');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   const marker = mapMarker(page, await generated.getAttribute('data-entity-id'));
   await markerAt(marker, creationPoint);
   const label = await generated.getByText(/^WP-[A-F0-9]{5}$/).innerText();
-  await page.getByRole('button', { name: 'Close' }).tap();
-  await marker.tap();
   const menu = page.getByRole('group', { name: label, exact: true });
+  const details = page.getByRole('region', { name: label, exact: true });
+  await details.getByRole('button', { name: 'Close', exact: true }).tap();
+  const chooseMap = await mapMenu(page, creationPoint, tap, touch);
+  await expect(menu).toBeHidden();
+  await chooseMap('INFO');
+  const positionPanel = page.getByRole('region', { name: 'Map position', exact: true });
+  await expect(positionPanel).toBeVisible();
+  await expect(menu).toBeHidden();
+  await expect(details).toBeHidden();
+  await positionPanel.getByRole('button', { name: 'Close', exact: true }).tap();
+  await marker.tap();
   await expect(menu).toBeVisible();
   const chooseWaypoint = menuChooser(menu, tap);
   await chooseWaypoint('WPT');
@@ -240,8 +258,8 @@ test('palette creates validated static points and map placement compensates for 
 
   const creationPoint = { x: 680, y: 568 };
   const choose = await mapMenu(page, creationPoint, (x, y) => page.mouse.click(x, y));
-  await choose('WPT');
   await choose('NEW');
+  await choose('NEW WAYPOINT');
   const generated = generatedWaypoint(page);
   await expect(generated).toHaveCount(1);
   await markerAt(mapMarker(page, await generated.getAttribute('data-entity-id')), creationPoint);
@@ -324,8 +342,14 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       await menuChooser(page.getByRole('group', { name: 'SIM 201' }), hasTouch
         ? (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y))
         : (x, y) => page.mouse.click(x, y))('INFO');
-      const details = page.getByRole('region', { name: 'Surface track 201' });
-      await expect(details).toContainText('neutral · Simulated');
+      const details = page.getByRole('region', { name: 'SIM 201', exact: true });
+      await expect(details.getByLabel('Position')).toHaveText(/^-?\d+\.\d+°, -?\d+\.\d+°$/);
+      await expect(details.locator('dt')).toHaveText(['AZ TRUE', 'DIST', 'CRS TRUE', 'SPD']);
+      await expect(details.locator('dd')).toHaveText([/^\d{3}°$/, /^\d+\.\d NM$/, '025°', '12 kt']);
+      await expect(details.getByRole('button')).toHaveCount(1);
+      const infoBox = await details.boundingBox();
+      assert.ok(infoBox.width <= 248 && infoBox.height <= 96);
+      assert.ok(width - (infoBox.x + infoBox.width) <= 16 && height - (infoBox.y + infoBox.height) <= 16);
       await expect(neutral.locator('rect')).toHaveCount(2);
       if (captureDirectory) await page.screenshot({ path: join(captureDirectory, `surface-selected-${width}.png`) });
       await details.getByRole('button', { name: 'Close' }).click();
@@ -424,7 +448,7 @@ test('a denser synthetic set hides overlapping amplifiers and keeps the selected
   await clustered.click();
   await menuChooser(page.getByRole('group', { name: 'SIM 308' }), (x, y) => page.mouse.click(x, y))('INFO');
   await expect(clustered.getByText('0 kt', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Surface track 308' })).toContainText('Simulated');
+  await expect(page.getByRole('region', { name: 'SIM 308', exact: true })).toContainText('0 kt');
 });
 
 test('local routes, Direct-To and simulated contact focus share the map without an external feed', async t => {
@@ -444,7 +468,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await routeName.fill('Demo loop');
   await routes.getByRole('button', { name: 'Rename route' }).click();
   for (const id of ['wp-1', 'wp-2']) {
-    await routes.getByLabel('Local waypoint').selectOption(id);
+    await routes.getByLabel('Route point').selectOption(id);
     await routes.getByRole('button', { name: 'Add waypoint' }).click();
   }
   const stops = routes.getByRole('list', { name: 'Route waypoints' }).getByRole('listitem');
@@ -472,24 +496,34 @@ test('local routes, Direct-To and simulated contact focus share the map without 
 
   await runCommand(page, 'AIS', 'AIS', 'OFF');
   const contact = mapMarker(page, 'surface-201');
+  const vector = contact.locator('line');
+  await expect(vector).toHaveCount(1);
+  const vectorLength = await vector.evaluate(line => line.getTotalLength());
   await contact.click();
-  const menu = page.getByRole('group', { name: 'SIM 201', exact: true });
+  const menu = page.getByRole('group', { name: /^(SIM 201|SIM 201A)$/ });
   const choose = menuChooser(menu, (x, y) => page.mouse.click(x, y));
   await choose('TRACK');
-  await choose('CLASSIFY');
-  const inspector = page.getByRole('region', { name: 'Surface track 201' });
-  await inspector.getByLabel('Classification').selectOption('suspect');
-  await expect(inspector).toContainText('suspect · Simulated');
-  await expect(inspector.getByText(/^Fixture age/)).toBeVisible();
-  await inspector.getByRole('button', { name: 'Direct-To' }).click();
-  const follow = direct.getByRole('button', { name: 'Follow simulated contact' });
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
+  await choose('EDIT');
+  const editor = page.getByRole('region', { name: /^Edit SIM 201A?$/ });
+  await editor.getByLabel('Name').fill('SIM 201A');
+  await editor.getByRole('button', { name: 'Save track' }).click();
+  const inspector = page.getByRole('region', { name: 'SIM 201A', exact: true });
+  await expect(inspector).toBeVisible();
+  await expect(contact.getByText('SIM 201A N', { exact: true })).toBeVisible();
+  await expect.poll(() => vector.evaluate(line => line.getTotalLength())).toBeCloseTo(vectorLength, 3);
+
+  await contact.click();
+  await choose('TRACK');
+  await choose('EDIT');
+  await editor.getByLabel('Identification').selectOption('Suspect');
+  await editor.getByRole('button', { name: 'Save track' }).click();
+  await expect(inspector).toContainText('12 kt');
+  await expect(contact.getByText('SIM 201A S', { exact: true })).toBeVisible();
+  await expect.poll(() => vector.evaluate(line => line.getTotalLength())).toBeCloseTo(vectorLength, 3);
   await contact.click();
   await choose('VIEW');
   await choose('FOCUS');
-  const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
+  const nav = page.getByRole('button', { name: /NAV Focus SIM 201A/ });
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
   await nav.click();
@@ -519,4 +553,125 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await routes.getByRole('button', { name: 'Delete route', exact: true }).click();
   await routes.getByRole('button', { name: 'Confirm route deletion' }).click();
   await expect(routes.getByLabel('Route shown on map')).toHaveCount(0);
+});
+
+test('waypoint pie menu appends to a route, inserts on the chosen leg and starts Direct-To', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 });
+  for (const [point, name] of [
+    [{ x: 410, y: 310 }, 'TEST START'],
+    [{ x: 850, y: 310 }, 'TEST VIA'],
+    [{ x: 420, y: 590 }, 'TEST END'],
+    [{ x: 825, y: 600 }, 'TEST MIDPOINT'],
+  ]) {
+    const choose = await mapMenu(page, point, (x, y) => page.mouse.click(x, y));
+    await choose('NEW');
+    await choose('NEW WAYPOINT');
+    const waypoint = page.getByRole('region', { name: /^WP-/ });
+    await waypoint.getByRole('button', { name: 'Edit', exact: true }).click();
+    await waypoint.getByLabel('Name', { exact: true }).fill(name);
+    await waypoint.getByRole('button', { name: 'Save waypoint', exact: true }).click();
+    await page.getByRole('region', { name, exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+  }
+
+  async function chooseWaypointNavigation(label, action) {
+    const marker = page.locator('.custom-entity-icon').filter({ has: page.getByText(label, { exact: true }) });
+    await marker.click({ timeout: 5000 });
+    const menu = page.getByRole('group', { name: label, exact: true });
+    const choose = menuChooser(menu, (x, y) => page.mouse.click(x, y));
+    await choose('NAV');
+    await choose(action);
+  }
+
+  for (const point of ['TEST START', 'TEST VIA', 'TEST END']) {
+    await chooseWaypointNavigation(point, 'ADD TO ROUTE');
+    await expect(page.getByText(`${point} added to Route 1.`, { exact: true })).toBeVisible();
+  }
+
+  await chooseWaypointNavigation('TEST MIDPOINT', 'INSERT INTO ROUTE');
+  const insert = page.getByRole('region', { name: 'Insert into route', exact: true });
+  const routeLeg = insert.getByLabel('Route leg', { exact: true });
+  const confirmInsert = insert.getByRole('button', { name: 'Insert into route', exact: true });
+  await expect(confirmInsert).toBeDisabled();
+  await routeLeg.selectOption({ label: '2. TEST VIA → TEST END' });
+  await expect(insert.getByText('TEST VIA → TEST MIDPOINT → TEST END', { exact: true })).toBeVisible();
+  await confirmInsert.click();
+  await expect(page.getByText('TEST MIDPOINT inserted into Route 1.', { exact: true })).toBeVisible();
+
+  const direct = page.getByRole('region', { name: 'Direct-To', exact: true });
+  await chooseWaypointNavigation('TEST START', 'DIRECT-TO');
+  await expect(direct).toContainText('TEST START');
+  await expect(page.locator('path[stroke="#fbbf24"]')).toBeVisible();
+  await direct.getByRole('button', { name: 'Cancel Direct-To', exact: true }).click();
+
+  await chooseWaypointNavigation('TEST START', 'DIRECT-TO VIA');
+  const via = page.getByRole('region', { name: 'Direct-To via', exact: true });
+  await via.getByLabel('Intermediate waypoint', { exact: true }).selectOption({ label: 'TEST VIA' });
+  await via.getByRole('button', { name: 'Start Direct-To', exact: true }).click();
+  await expect(direct).toContainText('TEST VIA');
+  const continuation = page.locator('path[stroke="#fde68a"]');
+  await expect(continuation).toHaveAttribute('d', /^M.+L.+$/);
+  const nextLeg = direct.getByRole('button', { name: 'Next leg', exact: true });
+  await nextLeg.click();
+  await expect(direct).toContainText('TEST START');
+  await expect(nextLeg).toBeHidden();
+  await expect(continuation).toHaveCount(0);
+  await direct.getByRole('button', { name: 'Cancel Direct-To', exact: true }).click();
+
+  const chooseMap = await mapMenu(page, { x: 930, y: 600 }, (x, y) => page.mouse.click(x, y));
+  await chooseMap('NAV');
+  await expectSectors(page.getByRole('group', { name: 'MAP ACTION' }), ['INFO', 'NEW', 'VIEW', 'NAV', 'DIRECT-TO HERE']);
+  await chooseMap('DIRECT-TO HERE');
+  await expect(direct).toContainText('Map position');
+  await expect(page.locator('.leaflet-tooltip').filter({ hasText: 'Map position' })).toBeVisible();
+  await page.getByRole('button', { name: /NAV Direct-To Map position.*Cancel guidance/ }).click();
+  await expect(page.locator('path[stroke="#fde047"]')).toHaveCount(0);
+
+  const base = mapMarker(page, 'apt-1');
+  await base.focus();
+  await base.press('Shift+F10');
+  const baseMenu = page.getByRole('group', { name: 'BASE', exact: true });
+  const chooseBase = menuChooser(baseMenu, (x, y) => page.mouse.click(x, y));
+  await expectSectors(baseMenu, ['INFO', 'VIEW', 'NAV']);
+  await chooseBase('NAV');
+  await expectSectors(baseMenu, ['INFO', 'VIEW', 'NAV', 'DIRECT-TO', 'ADD TO ROUTE', 'INSERT INTO ROUTE']);
+  await chooseBase('ADD TO ROUTE');
+  await expect(page.getByText('BASE added to Route 1.', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await qakToggle(page).click();
+  await page.getByRole('button', { name: 'ROUTES', exact: true }).click();
+  const routes = page.getByRole('region', { name: 'Routes', exact: true });
+  await routes.getByLabel('Route shown on map').selectOption({ label: 'Route 1' });
+  const stops = routes.getByRole('list', { name: 'Route waypoints' }).locator('li > p:first-child');
+  await expect(stops).toHaveText(['1. TEST START', '2. TEST VIA', '3. TEST MIDPOINT', '4. TEST END', '5. BASE']);
+});
+
+test('a map hold creates a local fictional track and edits independent domain and identification fields', async t => {
+  const page = await openPage(t, { width: 390, height: 844 }, { hasTouch: true });
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const tap = (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y));
+  const point = { x: 110, y: 440 };
+  const choose = await mapMenu(page, point, tap, touch);
+  await choose('NEW');
+  await choose('NEW TRACK');
+  const editor = page.getByRole('region', { name: /^Edit TRACK-/ });
+  await editor.getByLabel('Name').fill('Demo track');
+  await editor.getByLabel('Domain').selectOption('Ground');
+  await editor.getByLabel('Identification').selectOption('Friend');
+  await editor.getByRole('button', { name: 'Save track' }).tap();
+  const marker = page.locator('.custom-entity-icon').filter({ has: page.getByText('Demo track', { exact: true }) });
+  await markerAt(marker, point);
+  const box = page.getByRole('region', { name: 'Demo track', exact: true });
+  await expect(box.locator('dd').nth(2)).toHaveText('—');
+  await expect(box.locator('dd').nth(3)).toHaveText('—');
+  await box.getByRole('button', { name: 'Close', exact: true }).tap();
+  await marker.tap();
+  const menu = page.getByRole('group', { name: 'Demo track', exact: true });
+  const chooseTrack = menuChooser(menu, tap);
+  await expectSectors(menu, ['INFO', 'TRACK', 'VIEW']);
+  await chooseTrack('TRACK');
+  await expectSectors(menu, ['INFO', 'TRACK', 'VIEW', 'EDIT']);
+  await chooseTrack('EDIT');
+  await expect(page.getByRole('region', { name: 'Edit Demo track' }).getByLabel('Identification')).toHaveValue('Friend');
 });

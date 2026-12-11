@@ -19,6 +19,22 @@
   overflow-wrap: anywhere;
 }
 
+.map-infobox {
+  position: absolute;
+  z-index: 40;
+  right: max(.5rem, env(safe-area-inset-right));
+  bottom: max(.5rem, env(safe-area-inset-bottom));
+  width: min(20rem, calc(100% - 1rem));
+  max-height: 45%;
+  overflow: auto;
+  color-scheme: dark;
+  overflow-wrap: anywhere;
+}
+
+.track-infobox {
+  width: min(15.5rem, calc(100% - 1rem));
+}
+
 @media (max-width: 600px) {
   .map-inspector {
     top: auto;
