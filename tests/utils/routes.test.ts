@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveRouteStop, parseRoutes, removeWaypointFromRoutes, resolveRoute } from '../../utils/routes';
+import { appendRouteWaypoint, insertRouteWaypoint, moveRouteStop, parseRoutes, removeWaypointFromRoutes, resolveRoute } from '../../utils/routes';
 import type { LocalWaypoint } from '../../utils/waypoints';
 
 const a: LocalWaypoint = { id: 'wp-a', label: 'A', position: { lat: 0, lon: 1 }, provenance: 'local' };
@@ -19,6 +19,17 @@ describe('local routes', () => {
     expect(moveRouteStop(route.waypointIds, 1, 0)).toEqual([b.id, a.id, a.id]);
     expect(moveRouteStop(route.waypointIds, 0, -1)).toBe(route.waypointIds);
     expect(removeWaypointFromRoutes([route], a.id)).toEqual([{ ...route, waypointIds: [b.id] }]);
+    expect(route.waypointIds).toEqual([a.id, b.id, a.id]);
+  });
+
+  it('inserts into the selected occurrence of a leg and rejects adjacent duplicates', () => {
+    expect(appendRouteWaypoint(route, b.id).waypointIds).toEqual([a.id, b.id, a.id, b.id]);
+    expect(appendRouteWaypoint(route, a.id)).toBe(route);
+    expect(appendRouteWaypoint(route, 'received:point')).toBe(route);
+    expect(insertRouteWaypoint(route, 1, 'wp-c').waypointIds).toEqual([a.id, b.id, 'wp-c', a.id]);
+    expect(insertRouteWaypoint(route, 1, b.id)).toBe(route);
+    expect(insertRouteWaypoint(route, 2, 'wp-c')).toBe(route);
+    expect(insertRouteWaypoint(route, 0.5, 'wp-c')).toBe(route);
     expect(route.waypointIds).toEqual([a.id, b.id, a.id]);
   });
 });

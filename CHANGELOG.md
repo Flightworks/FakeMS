@@ -2,6 +2,20 @@
  
  All notable changes to this project will be documented in this file.
  
+## [1.6.0-rc.2] - 2026-12-11
+
+- **Radial sectors**: INFO, object actions, VIEW and NAV keep their relative order. Both rings display only available actions. The map hold offers New Waypoint and New Track.
+- **Infobox and guidance**: A short tap selects the object. Direct-To draws a destination marker and shows guidance in the bottom-right infobox. Cancel from the NAV widget.
+- **Track infobox**: Compact bottom-right readout with the name, position, true azimuth, distance, true course and speed.
+- **Scenario tracks and BASE**: Edit local fictional track domain and identification. BASE supports Direct-To and route construction from NAV.
+- **Sigma compatibility**: Reuse the same packaged SDK and Bootstrap exchange contracts. Scenario track edits stay in the local session.
+
+## [1.6.0-rc.1] - 2026-12-11
+
+- **Map and object menus**: Tap an object for its own actions, or hold the map to create a waypoint, inspect the coordinates, or start guidance to that position.
+- **Route planning**: Append a local waypoint to the selected route or choose a leg and preview the revised order before inserting it.
+- **Direct-To via**: Choose a fixed intermediate waypoint, review both legs on the map, and select **Next leg** to switch guidance to the destination.
+
 ## [1.5.0] - 2026-12-03
 
 - **Local routes**: Create, rename and edit ordered routes from the **ROUTES** Quick Access Key. Routes are saved in the browser and show a line, true bearing, distance and estimated time for each leg.
