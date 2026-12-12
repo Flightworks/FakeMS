@@ -2,7 +2,7 @@
  
  All notable changes to this project will be documented in this file.
  
-## [Unreleased]
+## [1.6.0] - 2026-12-12
 
 - Move RADAR and AIS to the top. Keep all Quick Access Keys visible without scrolling.
 - Add waypoint NAV, simulated Direct-To and Tactical Direct-To guidance. Use ADD TO ROUTE on the Pie Menu.
