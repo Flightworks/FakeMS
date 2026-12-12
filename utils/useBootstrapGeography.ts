@@ -104,7 +104,10 @@ function receivedObjects(frames: GeographicFrame[]) {
   return { waypoints, tracks };
 }
 
-export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
+export function useBootstrapGeography(localWaypoints: LocalWaypoint[], publish = true,
+  onRequest?: (id: string, remove: boolean, update: Pick<LocalWaypoint,'label'|'position'>) => void) {
+  const callback = useRef(onRequest);
+  callback.current = onRequest;
   const exchange = useRef<GeographicExchange | null>(null);
   const published = useRef(new Map<string, UciWaypointMessage>());
   const republish = useRef(false);
@@ -114,10 +117,10 @@ export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
 
   useEffect(() => {
     const mode = new URLSearchParams(location.search).get('sigma');
-    if (!bootstrapMode || mode === 'oms') return;
+    if (!bootstrapMode || mode === 'oms' || (!publish && mode === 'owp-geographic')) return;
     const cal = mode === 'owp-geographic';
     if (cal ? typeof WebSocket === 'undefined' : typeof BroadcastChannel === 'undefined') return;
-    published.current = readPublished();
+    published.current = publish ? readPublished() : new Map();
     let active = true;
     const url = new URL(`${import.meta.env.BASE_URL}owp`, location.origin);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -128,11 +131,24 @@ export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
         else setTransport('disconnected');
       },
     }) : undefined;
+    // Edits are proposals. Only the owner can approve a change in FakeMS.
+    const proposals = publish && !cal ? new BroadcastChannel('sigma.demo.waypoint-proposals.v1') : null;
+    if (proposals) proposals.onmessage = ({ data }) => {
+      const match = [...published.current].find(([, msg]) => msg.OpPoint.ObjectState !== 'REMOVED'
+        && msg.OpPoint.MessageData.OpPointID.UUID === data?.id && msg.OpPoint.MessageHeader.Timestamp === data?.version);
+      if (!match || typeof data.label !== 'string' || !/^[ -~]{1,40}$/.test(data.label) ||
+        !Number.isFinite(data.lat) || Math.abs(data.lat)>90 || !Number.isFinite(data.lon) || Math.abs(data.lon)>180) return;
+      callback.current?.(match[0], data.remove === true, { label:data.label, position:{lat:data.lat, lon:data.lon} });
+    };
     const link = owp ?? createBroadcastGeographicLink();
     const instance = createGeographicExchange(link, {
       systemId, acceptSource: source => source === peerId,
       getPublishedState: () => [...published.current.values()],
     });
+    const ready = !cal ? new BroadcastChannel('sigma.demo.geography-ready.v1') : null;
+    if (ready) ready.onmessage = event => {
+      if (event.data === peerId) instance.requestSnapshot(peerId);
+    };
     exchange.current = instance;
     const unsubscribe = instance.subscribe(() => setFrames(instance.snapshot()));
     if (owp) {
@@ -143,21 +159,25 @@ export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
         setTransport('ready');
       }, () => { if (active) setTransport('disconnected'); });
     } else {
+      // A peer that started first may have requested its snapshot before we were listening.
+      republish.current = publish;
       setTransport('local');
       instance.requestSnapshot(peerId);
     }
     return () => {
       active = false;
+      ready?.close();
+      proposals?.close();
       unsubscribe();
       instance.close();
       link.close();
       exchange.current = null;
     };
-  }, []);
+  }, [publish]);
 
   useEffect(() => {
     const instance = exchange.current;
-    if (!instance || (transport !== 'local' && transport !== 'ready')) return;
+    if (!publish || !instance || (transport !== 'local' && transport !== 'ready')) return;
     const changes: UciWaypointMessage[] = [];
     const activeIds = new Set(localWaypoints.map(point => point.id));
     for (const [id, message] of published.current) {
@@ -188,7 +208,7 @@ export function useBootstrapGeography(localWaypoints: LocalWaypoint[]) {
       if (transport !== 'ready') throw problem;
       setTransport('disconnected');
     }
-  }, [localWaypoints, transport]);
+  }, [localWaypoints, transport, publish]);
 
   const objects = useMemo(() => receivedObjects(frames), [frames]);
   return { ...objects, calStatus: transport === 'local' ? undefined : transport, calRejected };

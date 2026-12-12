@@ -1,6 +1,7 @@
 import { Entity, SystemStatus, MapMode, HistoryEntry, NavMode, Position } from '../types';
-import { Zap, Radio, Anchor, Eye, Navigation, Compass, Target, Calculator, MapPin, Crosshair, History, FileText, Copy } from 'lucide-react';
+import { Zap, Route, Anchor, Eye, Navigation, Compass, Target, Calculator, MapPin, Crosshair, History, FileText, Copy } from 'lucide-react';
 import { create, all } from 'mathjs';
+import { navigationLeg } from './navigation';
 import Fuse from 'fuse.js';
 import { getDestinationPoint } from './geo';
 import { MAX_WAYPOINT_LABEL_LENGTH, parseWaypointPosition } from './waypoints';
@@ -20,12 +21,15 @@ const degreeScope = {
 export interface CommandContext {
     entities: Entity[];
     ownship: Entity;
+    hasPosition?: boolean;
     systems: SystemStatus;
     setMapMode: (mode: MapMode) => void;
     toggleSystem: (sys: keyof SystemStatus) => void;
     panTo: (x: number, y: number) => void;
     history: HistoryEntry[]; // Added History to Context
     openDocument: (filename: string) => void;
+    openRoutes?: () => void;
+    directTo?: (id: string) => void;
     createWaypoint?: (position: Position, label?: string) => void;
     toggleDeclutter?: () => void;
     ownshipShowDetails?: boolean;
@@ -310,7 +314,7 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
     }
 
     // 3. Entity Projection
-    const proj = parseProjection(q, entities, ownship);
+    const proj = context.hasPosition === false ? null : parseProjection(q, entities, ownship);
     if (proj) {
         commands.push({
             id: 'proj-focus',
@@ -339,9 +343,13 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
     };
 
     addSystem('radar', 'RADAR', Zap, ['radar', 'rdr', 'sensor']);
-    addSystem('adsb', 'ADSB', Radio, ['adsb', 'transponder', 'ident']);
     addSystem('ais', 'AIS', Anchor, ['ais', 'ship', 'marine', 'surface', 'surface tracks']);
-    addSystem('eots', 'EOTS', Eye, ['eots', 'camera', 'visual']);
+    if (context.openRoutes) {
+        systemCommands.push({
+            id: 'mission-routes', label: 'ROUTES', subLabel: 'Simulation routes and rehearsal',
+            icon: Route, action: context.openRoutes, keywords: ['mission', 'plan', 'route'], historyValue: 'ROUTES'
+        });
+    }
 
     systemCommands.push({
         id: 'mode-nup',
@@ -421,10 +429,11 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
                 {
                     id: `dct-${e.id}`,
                     label: `DCT ${e.label}`,
-                    subLabel: 'Direct To',
+                    subLabel: context.directTo && e.type === 'WAYPOINT' ? 'Direct To' : 'Center map',
                     icon: Target,
                     action: () => {
-                        panTo(e.position.lat, e.position.lon);
+                        if (context.directTo && e.type === 'WAYPOINT') context.directTo(e.id);
+                        else panTo(e.position.lat, e.position.lon);
                     },
                     keywords: ['dct', 'goto', 'direct', e.label],
                     type: 'command',
@@ -445,31 +454,18 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
 
         // ETA Helpers (Special Logic, kept separate as it depends on strict patterns)
         const etaMatch = q.match(/^eta\s+(.+)$/i);
-        if (etaMatch) {
+        if (etaMatch && context.hasPosition !== false) {
             const targetName = etaMatch[1].toLowerCase();
             const target = entities.find(e => e.label.toLowerCase().includes(targetName));
             if (target) {
-                // Using spherical distance for ETA
-                const distMeters = getDestinationPoint ?
-                    Math.hypot(target.position.lat - ownship.position.lat, target.position.lon - ownship.position.lon) * 111000 : // rough fallback
-                    0; // actual distanceBetween needs importing if accurate ETA wanted, skipped for brevity or use direct formula
-
-                const speedMps = (ownship.speed || 1) * 0.5144;
-                let timeString = "N/A";
-                if (ownship.speed && ownship.speed > 0) {
-                    const timeSec = distMeters / speedMps;
-                    const timeMin = Math.round(timeSec / 60);
-                    timeString = `${timeMin} MIN`;
-                } else {
-                    timeString = "Inf (Speed 0)";
-                }
-
+                const leg = navigationLeg(ownship.position, target.position, ownship.speed ?? 0);
+                const timeString = leg?.etaMinutes == null ? '—' : `${Math.round(leg.etaMinutes)} MIN`;
                 commands.unshift({ // Add to top
                     id: `eta-${target.id}`,
                     label: `ETA ${target.label}`,
-                    subLabel: `ETE: ${timeString} (${(distMeters / 1000).toFixed(1)} km)`,
+                    subLabel: `ETE: ${timeString} (${leg?.distanceNm.toFixed(1) ?? "—"} NM)`,
                     icon: Calculator,
-                    action: () => { },
+                    action: () => panTo(target.position.lat, target.position.lon),
                     keywords: ['eta'],
                     isPreview: true
                 });
@@ -482,7 +478,7 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
             commands.push({
                 id: 'nav-mode-real',
                 label: 'NAV: REAL (GPS)',
-                subLabel: 'Live Ownship Tracking',
+                subLabel: 'Use device location',
                 icon: Navigation,
                 action: () => { if (context.ownshipNavMode !== NavMode.REAL) context.toggleNavMode(); },
                 keywords: ['nav', 'real', 'gps'],
@@ -502,41 +498,6 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
             });
         }
 
-        // 5. Kinematic Controls (HDG/SPD) for SIM Mode
-        const hdgMatch = q.match(/^hdg\s+(\d+)$/i);
-        if (hdgMatch) {
-            const targetHdg = parseInt(hdgMatch[1]);
-            if (!isNaN(targetHdg)) {
-                commands.push({
-                    id: 'set-target-hdg',
-                    label: `SET HDG: ${targetHdg}°`,
-                    subLabel: context.ownshipNavMode === NavMode.SIM ? 'SIM Kinematics' : 'WARN: Simulation Mode Off',
-                    icon: Compass,
-                    action: () => {
-                        // Action handled by event dispatch or specific context updater in further refactor
-                    },
-                    keywords: ['hdg', 'heading', 'steer'],
-                    isPreview: true
-                });
-            }
-        }
-
-        const spdMatch = q.match(/^spd\s+(\d+)$/i);
-        if (spdMatch) {
-            const targetSpd = parseInt(spdMatch[1]);
-            if (!isNaN(targetSpd)) {
-                commands.push({
-                    id: 'set-target-spd',
-                    label: `SET SPD: ${targetSpd} KTS`,
-                    subLabel: context.ownshipNavMode === NavMode.SIM ? 'SIM Kinematics' : 'WARN: Simulation Mode Off',
-                    icon: Zap,
-                    action: () => { },
-                    keywords: ['spd', 'speed', 'throttle'],
-                    isPreview: true
-                });
-            }
-        }
-
         // Add plain text fallback ALWAYS at the bottom so we can save anything
         commands.push({
             id: 'save-text-note',
@@ -552,6 +513,5 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
         // If empty, append system commands after history
         commands.push(...systemCommands);
     }
-    console.log("getCommands output for query: ", query, commands);
     return commands;
 };

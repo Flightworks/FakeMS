@@ -6,7 +6,7 @@ Welcome to the documentation for the Fake MS project. Please choose a topic belo
 2.  [**Getting Started**](./02-getting-started.md) - How to set up and run the application on your local machine.
 3.  [**Interface Guide**](./03-interface-guide.md) - A detailed walkthrough of the Map, Pie Menu, and Info Panels.
 4.  [**Smart Command Bar**](./05-scratchpad-guide.md) - Deep dive into math, coordinates, and tactical commands.
-5.  [**Configuration**](./04-configuration.md) - How to customize and fine-tune the interface.
+5.  [**Configuration**](./04-configuration.md) - Location permissions, map detail and simulation controls.
 
 
 ---

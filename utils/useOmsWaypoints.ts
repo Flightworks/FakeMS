@@ -10,11 +10,11 @@ interface WaypointUpdate {
 }
 
 /** Synthetic read-only waypoint overlay, enabled explicitly for the local demo. */
-export function useOmsWaypoints(): OmsWaypoint[] {
+export function useOmsWaypoints(enabled = true): OmsWaypoint[] {
   const [updates, setUpdates] = useState<ReadonlyMap<string, WaypointUpdate>>(() => new Map());
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('sigma') !== 'oms'
+    if (!enabled || new URLSearchParams(window.location.search).get('sigma') !== 'oms'
       || typeof WebSocket === 'undefined') return;
 
     const endpoint = new URL('oms', new URL(import.meta.env.BASE_URL, window.location.origin));
@@ -36,7 +36,7 @@ export function useOmsWaypoints(): OmsWaypoint[] {
       unsubscribe();
       feed.close();
     };
-  }, []);
+  }, [enabled]);
 
   return useMemo(() => Array.from(updates.values(), ({ plot }) => plot), [updates]);
 }

@@ -1,18 +1,9 @@
 # Welcome to Fake MS
 
-**Fake MS** (Mission System) is a touch-friendly interface designed for HMI thought experiments. It mimics a "Heads-Down Display" (HDD), providing a simple way for designers to play around with features.
+Fake MS is a touch-first mission system for the SIGMA demonstration. Use the map to follow a position, record a trail and mark places. Hold the map to open the Pie Menu at the point you care about.
 
-## What does it do?
+Use the **NAV** Permanent Widget to choose a position source. REAL watches the device location while the app is active. SIM uses a synthetic aircraft and lets you explore the demonstration without granting location permission. The paired display receives synthetic exercise objects. In REAL you can enable a local position mirror under NAV.
 
-Fake MS provides a real-time tactical map with several key features:
+The **Mission** Permanent Widget opens recording controls and saved points. The left menu opens the Quick Access Keys. The compass next to it switches orientation.
 
-*   **Tactical Moving Map:** A map that can stay fixed on North or rotate based on where the helicopter is heading.
-*   **Smart Interface:** Interactive panels that show flight data like speed, height, and heading, which can be moved to any corner of the screen.
-*   **Pie Menu:** A "radial" menu that appears when you touch and hold the map or an icon, allowing for quick actions like dropping a waypoint or engaging a target.
-
-## Who is it for?
-
-This application serves as a prototype for high-fidelity, tactile-first interfaces where rapid spatial awareness is critical.
-
----
-[Next: Getting Started](./02-getting-started.md)
+[Getting started](02-getting-started.md) · [Interface guide](03-interface-guide.md)

@@ -31,7 +31,7 @@ export function parseWaypointPosition(latitude: string, longitude: string): Posi
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
-function isLocalWaypoint(value: unknown): value is LocalWaypoint {
+export function isLocalWaypoint(value: unknown): value is LocalWaypoint {
   if (!value || typeof value !== 'object') return false;
   const waypoint = value as Partial<LocalWaypoint>;
   return waypoint.provenance === 'local' && typeof waypoint.id === 'string' && waypoint.id.startsWith('wp-')
@@ -40,7 +40,7 @@ function isLocalWaypoint(value: unknown): value is LocalWaypoint {
     && isGeoPosition(waypoint.position);
 }
 
-function loadWaypoints(storageKey: string): LocalWaypoint[] {
+function loadWaypoints(storageKey: string, seed: boolean): LocalWaypoint[] {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
     if (Array.isArray(saved) && saved.every(isLocalWaypoint)) {
@@ -49,19 +49,21 @@ function loadWaypoints(storageKey: string): LocalWaypoint[] {
   } catch {
     // Storage can be unavailable or contain an invalid previous value.
   }
-  return INITIAL_WAYPOINTS;
+  return seed ? INITIAL_WAYPOINTS : [];
 }
 
-export function useLocalWaypoints(storageKey = STORAGE_KEY) {
-  const [waypoints, setWaypoints] = useState(() => loadWaypoints(storageKey));
+export function useLocalWaypoints(storageKey = STORAGE_KEY, seed = true) {
+  const [waypoints, setWaypoints] = useState(() => loadWaypoints(storageKey, seed));
 
+  const [storageFailed, setStorageFailed] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(waypoints));
+      setStorageFailed(false);
     } catch {
-      // The current session remains usable when storage is unavailable.
+      setStorageFailed(true);
     }
   }, [waypoints, storageKey]);
 
-  return [waypoints, setWaypoints] as const;
+  return [waypoints, setWaypoints, storageFailed] as const;
 }

@@ -2,6 +2,18 @@
  
  All notable changes to this project will be documented in this file.
  
+## [Unreleased]
+
+- Move RADAR and AIS to the top. Keep all Quick Access Keys visible without scrolling.
+- Add waypoint NAV, simulated Direct-To and Tactical Direct-To guidance. Use ADD TO ROUTE on the Pie Menu.
+- Share synthetic surface plots with the paired display. Let the SIM owner review waypoint change requests.
+
+- Restore a geographic background with a bundled overview and Mediterranean coastline detail and a MAP submenu in REAL and SIM.
+- Follow continuous device location, check fix age and accuracy, recenter with STAB and mark positions. Seed SIM at the last fix.
+- Group NAV and Mission as Permanent Widgets. Use the same Quick Access Keys in both modes. Hold the map, tap a waypoint or press Shift+F10 for the Pie Menu.
+- Keep the hook when dismissing a Pie Menu. Show compact selection and ownship data. Receive exercise plots and optionally mirror GPS to the paired display.
+- Record, pause, resume, finish and export GPX. Preserve synthetic route rehearsal and the disconnected SIGMA exercise in SIM.
+
 ## [1.5.0] - 2026-12-03
 
 - **Local routes**: Create, rename and edit ordered routes from the **ROUTES** Quick Access Key. Routes are saved in the browser and show a line, true bearing, distance and estimated time for each leg.

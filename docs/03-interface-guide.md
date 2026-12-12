@@ -1,44 +1,57 @@
-# Interface Guide
+# Interface guide
 
-The Fake MS interface is divided into several key areas designed for easy access during flight operations.
+## Moving map
 
-## 1. Tactical Moving Map
+The **Permanent Widgets (PWs)** are **NAV**, **Mission**, **RADAR** and **AIS**. The clock reads UTC. Use NAV to switch between device location and simulation. The left menu opens the **Quick Access Keys (QAKs)**. Tap the compass next to it to change orientation.
 
-The map is the heart of the application.
+Both modes use **MAP, STAB, MARK, FIND, ROUTES** and **VER**. Open **MAP** to toggle **STREETS** or choose **NIGHT**, **SLATE** or **DAY**. Pinch or use the wheel to zoom. REAL waits for the first device fix. Switching to SIM starts a synthetic aircraft at the latest available fix. Use the NAV panel to fly a continuous left or right turn.
 
-*   **Navigation**: Pan by dragging with one finger (or mouse) and zoom using the scroll wheel or pinch gestures.
-*   **Stabilization Modes**:
-    *   **NORTH-UP**: The top of the map is always North.
-    *   **HEADING-UP**: The map rotates so that your ownship heading is at the top.
-    *   **Transition Logic**: By default, switching modes will recenter the map on your ownship. This can be toggled in the **STABLN CFG** menu.
-*   **Stabilization States**:
-    *   **HELICO (Centered)**: The map is locked to your ownship. The ship stays in the center while the world moves underneath.
-    *   **GND (Panned)**: The map is anchored to a point on the ground. This occurs automatically when you pan the map manually.
-*   **Symbology**:
-    *   **Cyan helicopter (Viper 1-1)** represents ownship.
-    *   **Red diamond** represents a legacy simulated target.
-    *   **Amber circle with `WP`** represents a local waypoint. A dashed cyan circle with `RX` represents a received waypoint. A white ring indicates selection.
-    *   **Small square** represents a simulated surface track. The labels show track number, classification code and speed in knots. A white frame indicates selection.
+**STAB** toggles **H/C** (follow ownship) and **GND** (hold the current area). Dragging enters GND. Tap the recenter control or the off-screen arrow to return to H/C. In heading up the map rotates with reported course over ground when available. North up keeps the map fixed to geographic north.
+
+The blue dot is the device fix. The circle shows reported horizontal accuracy. The readout shows ground speed in knots, course in true degrees and altitude in feet. Dashes mean unavailable. A missing first fix leaves the marker hidden. If updates fail or reach 20 seconds old, the last fix turns amber. Check **NAV** for the reason or retry. See [device settings](04-configuration.md).
+
+## Record a mission
+
+1. Choose **Mission → Start mission** once a position is available. The Mission PW shows elapsed recording time. The green line shows the recorded trail.
+2. Use **MARK** on the left or **Mission → Mark position** to save a waypoint. Tap its name in Mission to open its details. Choose **Direct-To** for an advisory straight-line bearing, distance and time at current speed. It does not account for obstacles or roads.
+3. **Pause** stops recording. **Resume** begins a new segment. Changing NAV mode pauses a recording and switches to that mode’s own track. On return choose Resume to continue.
+4. Choose **Finish → Save GPX** to download a time-stamped track. **Clear track** asks before discarding it. Saved marks remain. Keep the app in the foreground and export before closing or refreshing.
+
+## Pie Menu
+
+Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
+
+Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter to choose or Escape to cancel.
 
 ### Static waypoints
 
 Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
 
-Tap a point to open its radial menu. Choose **INFO** for details or **VIEW → CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
+Tap a point to open its radial menu. Choose **INFO** for details or **NAV → CENTER** to center the map on the point. With a keyboard, focus a point and press Enter to open the inspector.
 
 On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
 
+## Simulation
+
+Hold a map location and release over **WPT → ADD TO ROUTE**. This creates a local point and appends it to the selected route. With no route selected it starts a new one. On an existing local point, **WPT → ADD TO ROUTE** reuses its identity. The keyboard alternative is Shift+F10 at map center, then Tab and Enter. Escape cancels this keyboard menu. Received points remain read-only.
+
+Open **ROUTES** from the Quick Access Keys to review. A valid plan has at least two resolved stops with movement between each pair. A return to a previous stop is valid. The map shows the first visit number for repeated stops. The editor shows every visit. **Use sample route** is available with **None** selected. It creates the three synthetic WEST, NORTH and EAST waypoints once and reuses local edits.
+
+**Rehearse** clears Direct-To and focus and starts a local simulation at the first stop. The aircraft moves along great-circle legs at a fixed 120 kt with instantaneous turns. Amber marks the current leg, cyan the plan and green the traveled path. Time left is simulated time. Tap the rate to cycle 30×, 1× and 10×. Pause freezes this aircraft only. Other synthetic traffic and peer updates continue. The rehearsal Pie Menu gives **CENTER**, **PAUSE** or **RESUME**, and **EXIT**. At the final stop review the distance and elapsed time, replay, or exit. Exit restores the previous aircraft and opens Routes. Reload restores the plan without restarting playback.
+
 ### Routes and Direct-To
 
-Open the left QAK menu and select **ROUTES**. Create a route, give it a name and add local waypoints in order. **Up** and **Down** reorder the selected entries. **Remove** detaches a stop from the route. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references.
+Open the left QAK menu and select **ROUTES**. Use **New** to start a route and the pencil to rename it. Add a waypoint, a base or a track from the selector or use **ADD TO ROUTE** in the WPT or TRACK menu. Bases and tracks contribute a fixed position captured at the time of addition. These positions stay inside the route. A received waypoint is a reference and becomes unavailable when withdrawn.
 
-The selected route is traced in cyan on the map. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the displayed speed. Choose **VIEW → DIRECT-TO** on a local waypoint or fictional contact for an amber guidance line. For a fictional contact, **Follow simulated contact** switches the line between the selected position and the updated simulated position. **Cancel Direct-To** clears the line. These are demonstration estimates and are unsuitable for navigation safety.
+Drag the grip at the left of a stop and release it in the new slot. Keep it near the panel edge to scroll. With a keyboard, focus the grip and use the arrow keys up or down. **×** removes a stop from this route. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references.
+
+The selected route is traced in cyan on the map. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the 120 kt rehearsal speed. Tap or hold a waypoint or simulated contact. **NAV → DIRECT-TO** steers the simulated aircraft toward the current destination at the selected turn rate. **TACT DCT** resets the course from the current position to the updated destination on every tick. Tap the active guidance strip to disengage. REAL draws a reference line from the device position when a valid fix is available. These are demonstration estimates and are unsuitable for navigation safety.
 
 ### Simulated surface tracks
 
-Open the left bar and select the **AIS** Quick Access Key to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?tracks=dense`.
+Select the **AIS** Permanent Widget to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?nav=sim&tracks=dense`.
 
-The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use **VIEW → VECTORS** on an empty spot, or the **HMI** Permanent Widget under **HUD → VEC**, to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
+The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use **VIEW → VECTORS** on an empty spot to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
 
 When contacts sit close together, the speed text drops first, then the track number, so the squares stay readable. The contact you open with **INFO** keeps both labels. The letter beside the number (`N`, `H`, `S`, `U`) repeats the color for glare and for people who do not read the color. It is not a standard identity code.
 
@@ -51,87 +64,6 @@ When contacts sit close together, the speed text drops first, then the track num
 
 The codes and colors are experimental FakeMS display conventions. See the [SIGMA adoption notes](./06-sigma-sdk.md#waypoint-and-surface-track-hmi) for the scope and validation.
 
-### Where each action lives
+## Scratchpad
 
-Two names used in this prototype:
-
-*   **Quick Access Keys** (QAK) are the buttons on the left bar. The code is `components/LeftSidebar.tsx`. The menu key and the compass are always visible. Opening the menu shows **STAB**, **VER**, **FIND**, **AIS** and **ROUTES**.
-*   A **Permanent Widget** (PW) is a button on the top bar. The code is `components/TopSystemBar.tsx`. The buttons are **NAV**, **STABLN** and **HMI**. The clock beside them is a readout, not a Permanent Widget.
-
-The pie menu is for the thing under your finger. The Scratchpad is the typed fallback for the same actions, not the only way to reach them. A second path is kept only when the hand is already somewhere else, or when the second step is the form or the confirmation. Delete is the only waypoint action that asks you to confirm. Setup that is not time-critical (gesture timing, glow, map dim) stays in the **HMI** Permanent Widget.
-
-Touch targets you must hit are at least **44 CSS px**, the Sigma HMI-03 floor. An older FakeMS note used 48×48 CSS px. Buttons now follow 44 CSS px. Text fields stay 48 CSS px tall because that is the Sigma field height, which is already above the floor. Quick Access Keys stay 64 CSS px and map markers stay 48 CSS px. Nothing already larger was shrunk.
-
-| Function | Primary path | Fallback |
-| --- | --- | --- |
-| Create a local waypoint on the map | Pie menu on an empty spot: **WPT → NEW** | Scratchpad `WPT <latitude>, <longitude> [name]` |
-| Rename or edit coordinates | Pie menu on the point: **WPT → EDIT** | **Edit** inside the inspector, once it is open |
-| Move a local waypoint | Pie menu: **WPT → MOVE**, then tap the map | **Move** inside the inspector, then the same tap. Escape or **Cancel move** leaves it where it was |
-| Delete a local waypoint | Pie menu: **WPT → DELETE**, then confirm | **Delete** inside the inspector, then confirm |
-| Read a received waypoint | Pie menu: **INFO** | The inspector is read-only. **WPT → NEW HERE** makes a separate local point |
-| Show or hide simulated tracks | Quick Access Key **AIS** | Pie menu **VIEW → SHOW AIS** / **HIDE AIS** while your hand is on the map. Scratchpad `AIS` |
-| Create, edit or show a local route | Quick Access Key **ROUTES** | Route panel shows order, leg estimates and delete confirmation |
-| Inspect or classify a simulated contact | Pie menu **INFO** or **TRACK → CLASSIFY** | Inspect by keyboard from the marker |
-| Direct-To | Pie menu **VIEW → DIRECT-TO** on a local waypoint or simulated contact | Inspector action. Cancel and follow options are in the Direct-To panel |
-| Pin the map to a simulated contact | Pie menu **VIEW → FOCUS** | **NAV** shows **FOCUS** and exits it when pressed. Escape also exits |
-| Hide a simulated contact | Pie menu **VIEW → HIDE** | Inspector action. Toggle the AIS layer off and on to restore hidden contacts |
-| Speed vectors | Pie menu **VIEW → VECTORS** | Permanent Widget **HMI → HUD → VEC** |
-| Ownship declutter | Pie menu **VIEW → DET** | Permanent Widget **HMI → HUD → DET**. Scratchpad `DET` |
-| North-up or heading-up | Compass on the left bar | Scratchpad `North Up` or `Heading Up` |
-| Ground or helicopter stabilization | Quick Access Key **STAB** | Permanent Widget **STABLN** for the finer options |
-| Center the map on a point | Pie menu **VIEW → CENTER** | Ownship menu **VIEW → CENTER** recenters on the helicopter |
-| Open the Scratchpad | Quick Access Key **FIND** | `Ctrl+K`, Space or `\` |
-| Version and changelog | Quick Access Key **VER** | Scratchpad `changelog` |
-| Simulated heading and speed | Permanent Widget **NAV** | No second path. This is the simulation toolbox |
-| Gesture timing, glow, dim, panel corner | Permanent Widget **HMI** | No pie copy. These are setup, not a time-critical action |
-
-## 2. The Pie Menu (Radial Actions)
-
-The Pie Menu is a fast way to perform actions without looking for tiny buttons.
-
-Tap a marker to open its menu, or hold an empty spot to open the map menu. **INFO** shows details in the same sector, and **VIEW** groups map display and guidance actions. The middle sector contains **WPT** for waypoint actions or **TRACK** for fictional contact classification. A contact inspector shows the number, classification, WGS84 position, true course, speed and time since the fixture was placed.
-
-Tap the sector you want, then tap its action if a second ring appears. You can also slide to an action and release.
-
-## 3. Info Panels (HUD & Telemetry)
-
-These panels show your current status (Heading, Height, Airspeed, Altitude).
-
-*   **Customization**: You can move these panels to any of the four corners (Top-Left, Top-Right, etc.) using the settings.
-*   **Declutter (DET)**: Toggle the "DET" button in settings or use the `DET` command to hide or show detailed information, keeping only the most important numbers visible.
-*   **Dynamic Stacking**: When panels are moved to the same corner, they automatically stack to prevent overlap (e.g., Target Panel stacks below Ownship in the Bottom-Right).
-
-## 4. Top bar (Permanent Widgets)
-
-The buttons on the top bar are the Permanent Widgets. They stay available without opening the pie menu.
-
-*   **NAV** opens the simulation toolbox (real position or simulated heading and speed).
-*   **STABLN** opens the finer stabilization options. The everyday ground/helicopter switch stays on the **STAB** Quick Access Key.
-*   **HMI** opens display and gesture setup. Speed vectors and ownship declutter are also on the empty-map pie menu, so those two are not buried in this panel.
-*   **Zulu time** is the clock beside the buttons. It is not a Permanent Widget.
-
-Each choice in an open panel is a 44 CSS px target and shows its meaning on the button. You do not need a hover to read it.
-
-## 5. Left bar (Quick Access Keys)
-
-`components/LeftSidebar.tsx` is the left bar.
-
-*   The menu key opens the Quick Access Keys: **STAB**, **VER**, **FIND**, **AIS** and **ROUTES**.
-*   The compass beside the menu key switches North-up and Heading-up. It is always visible.
-*   **FIND** opens the Scratchpad. **VER** opens the changelog. **AIS** shows the fictional surface tracks.
-
-## 6. Smart Command Bar (Command Palette)
-
-The Smart Command Bar is a powerful tool for quickly executing commands and performing calculations.
-
-*   **How to Open**: Use the keyboard shortcut (`Ctrl+K`, `Space`, or `\`) or click the command icon.
-*   **Gestures & Interaction**:
-    *   **Swipe Right**: Swipe an item to the right to trigger its primary action (Direct-To) instantly.
-    *   **Drag-to-Map**: Results can be dragged directly onto the map to drop coordinates or entities.
-    *   **Arrow Keys**: Use Up/Down to navigate results or previous command history.
-    *   **Copy Result**: Calculation results can be clicked to copy them to the clipboard.
-
-👉 **View the [Detailed Command & Scratchpad Guide](./05-scratchpad-guide.md) for more examples.**
-
----
-[Back to Getting Started](./02-getting-started.md) | [Next: Configuration](./04-configuration.md)
+Open **FIND** or press Ctrl+K. Search for a waypoint, enter coordinates or type a command. Choose a result with Enter, tap or swipe. See the [Scratchpad guide](05-scratchpad-guide.md).

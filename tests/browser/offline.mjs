@@ -23,6 +23,7 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   const appUrl = origin + base;
   const context = await chromium.launchPersistentContext(join(directory, 'profile'), {
     executablePath: process.env.SIGMA_CHROMIUM,
+    hasTouch: true, viewport: { width: 390, height: 844 },
     geolocation: { latitude: 34.05, longitude: -118.23 },
     permissions: ['geolocation'],
   });
@@ -56,6 +57,16 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.fakems-offline-grid .leaflet-tile').first()).toBeVisible();
+  await expect(page.getByText('Natural Earth · Overview')).toBeVisible();
+  const colors = await page.locator('.fakems-offline-grid canvas').evaluateAll(tiles => {
+    const samples = new Set();
+    for (const tile of tiles) {
+      const { data } = tile.getContext('2d').getImageData(0, 0, tile.width, tile.height);
+      for (let i = 0; i < data.length; i += 64) samples.add(data[i]);
+    }
+    return samples.size;
+  });
+  assert.ok(colors > 10, 'the offline atlas draws geographic detail');
   await page.keyboard.press('Control+k');
   const input = page.getByPlaceholder(/^Type a command/);
   await input.fill('WPT 34.049, -118.231 Offline Point');
@@ -70,5 +81,25 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
     const cache = await caches.open('bootstrap-sibling-shell');
     return (await cache.match('/sibling/index.html'))?.text();
   }), 'sibling app');
+  await expect(page.locator('.range-ring').first()).toHaveText('5 NM');
+  await page.getByRole('button', { name: /Mission Idle/i }).tap();
+  await page.getByRole('button', { name: 'Routes', exact: true }).tap();
+  await page.getByText('Use sample route').tap();
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Start rehearsal' }).tap();
+  const panel = page.getByRole('region', { name: 'Mission rehearsal' });
+  await expect(panel).toContainText('WEST → NORTH');
+  await page.clock.fastForward(18_000);
+  await expect(panel).toContainText('NORTH → EAST');
+  await page.clock.fastForward(60_000);
+  await expect(panel).toContainText('All 3 stops reached');
+  await panel.getByRole('button', { name: 'Replay' }).tap();
+  await expect(panel).toContainText('WEST → NORTH');
+  await panel.getByRole('button', { name: 'Exit' }).tap();
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(marker).toBeVisible();
+  await expect(page.locator('[data-entity-id^="wp-demo-"]')).toHaveCount(3);
   assert.deepEqual(externalRequests, []);
 });
