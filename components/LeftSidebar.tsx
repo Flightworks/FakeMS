@@ -1,28 +1,29 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { QuickActionButton } from '@flightworks/sigma-ui';
-import { MapMode, SystemStatus, PrototypeSettings, Entity, StabMode } from '../types';
+import { MapMode, SystemStatus, Entity, StabMode } from '../types';
 import packageData from '../package.json';
 import changelogRaw from '../CHANGELOG.md?raw';
 import {
-  Menu, ArrowUp, Search, X, Info, BookOpen, Crosshair, Anchor, Route
+  Menu, ArrowUp, Search, X, Info, Route, MapPin, Crosshair, Map as MapIcon, Sun, Moon, Layers
 } from 'lucide-react';
 
 interface LeftSidebarProps {
   mapMode: MapMode;
   setMapMode: (mode: MapMode) => void;
-  toggleLayer: (layer: string) => void;
+  stabMode?: StabMode;
+  streets?: boolean;
+  onStreets?: () => void;
+  theme?: string;
+  onTheme?: (value: string) => void;
+  onLocate?: () => void;
+  onMark?: () => void;
   systems: SystemStatus;
   toggleSystem: (sys: keyof SystemStatus) => void;
   isOpen: boolean;
   onToggle: () => void;
-  gestureSettings: PrototypeSettings;
-  setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
   onOpenCommandPalette: () => void;
   onOpenRoutes?: () => void;
   ownship: Entity;
-  stabMode: StabMode;
-  setStabMode: (m: StabMode) => void;
-  onResetStab: () => void;
 }
 
 interface QakOption {
@@ -32,113 +33,25 @@ interface QakOption {
   icon?: any;
   active?: boolean;
   action?: () => void;
-  description?: string;
-  children?: QakOption[];
 }
 
-const ParameterHelper: React.FC<{ activeCategory: QakOption | undefined }> = ({ activeCategory }) => {
-  if (!activeCategory || !activeCategory.children) return null;
-
-  return (
-    <div className="fixed right-6 top-24 w-64 bg-slate-950/90 border-2 border-emerald-600/50 rounded-lg p-4 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-4 duration-300 pointer-events-none">
-      <div className="flex items-center gap-2 mb-3 border-b border-emerald-900/50 pb-2">
-        <BookOpen size={16} className="text-emerald-400" />
-        <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-400">DATA REF: {activeCategory.label}</span>
-      </div>
-      <div className="flex flex-col gap-3">
-        {activeCategory.children?.map(child => (
-          <div key={child.id} className="flex flex-col">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono font-bold text-white bg-emerald-900/40 px-1 rounded">{child.label}</span>
-              <span className="text-[9px] font-bold text-slate-400 uppercase">{child.subLabel}</span>
-            </div>
-            <p className="text-[10px] text-slate-300 mt-1 leading-relaxed font-medium">
-              {child.description}
-            </p>
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 pt-2 border-t border-slate-800 text-[8px] font-mono text-slate-500 text-right">
-        MISSION_SYSTEM_MANUAL_V2.5
-      </div>
-    </div>
-  );
-};
-
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
-  mapMode, setMapMode, toggleLayer, systems, toggleSystem, isOpen, onToggle,
-  gestureSettings, setGestureSettings, onOpenCommandPalette, onOpenRoutes, ownship,
-  stabMode, setStabMode, onResetStab
+  mapMode, setMapMode, stabMode, streets, onStreets, theme, onTheme, onLocate, onMark, systems, toggleSystem, isOpen, onToggle,
+  onOpenCommandPalette, onOpenRoutes, ownship
 }) => {
-  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
   const [showChangelog, setShowChangelog] = useState(false);
-  const lastTopRef = useRef(0);
   const compassAngleRef = useRef(0);
 
-  useEffect(() => {
-    if (!isOpen) setActiveCategoryId(null);
-  }, [isOpen]);
-
-  const handleCategoryClick = (item: QakOption) => {
-    if (activeCategoryId === item.id) {
-      setActiveCategoryId(null);
-    } else {
-      setActiveCategoryId(item.id);
-    }
-    if (!item.children && item.action) item.action();
-  };
-
+  const [mapOpen, setMapOpen] = useState(false);
+  useEffect(() => { if (!isOpen) setMapOpen(false); }, [isOpen]);
   const menuConfig: QakOption[] = [
-    {
-      id: 'stab',
-      label: 'STAB',
-      subLabel: stabMode === StabMode.GND ? 'GND' : 'H/C',
-      icon: Crosshair,
-      active: stabMode === StabMode.GND,
-      action: () => stabMode === StabMode.GND ? onResetStab() : setStabMode(StabMode.GND),
-      description: 'Toggle map stabilisation between Ground (GND) and Helicopter/Cursor (H/C) mode.'
-    },
-    {
-      id: 'version',
-      label: 'VER',
-      subLabel: `v${packageData.version}`,
-      icon: Info,
-      action: () => setShowChangelog(true),
-      active: showChangelog
-    },
-    {
-      id: 'search',
-      label: 'FIND',
-      subLabel: 'CMD',
-      icon: Search,
-      action: onOpenCommandPalette,
-      active: activeCategoryId === 'search'
-    },
-    {
-      id: 'ais',
-      label: 'AIS',
-      subLabel: systems.ais ? 'ON' : 'OFF',
-      icon: Anchor,
-      action: () => toggleSystem('ais'),
-      active: systems.ais
-    },
-    {
-      id: 'routes',
-      label: 'ROUTES',
-      icon: Route,
-      action: onOpenRoutes
-    }
+    { id: 'map', label: 'MAP', icon: MapIcon, active: mapOpen, action: () => setMapOpen(open => !open) },
+    { id: 'stab', label: 'STAB', subLabel: stabMode === StabMode.GND ? 'GND' : 'H/C', icon: Crosshair, action: onLocate },
+    { id: 'mark', label: 'MARK', icon: MapPin, action: onMark },
+    { id: 'search', label: 'FIND', subLabel: 'CMD', icon: Search, action: onOpenCommandPalette },
+    { id: 'routes', label: 'ROUTES', icon: Route, action: onOpenRoutes },
+    { id: 'version', label: 'VER', subLabel: 'v' + packageData.version, icon: Info, action: () => setShowChangelog(true) },
   ];
-
-  const activeCategory = menuConfig.find(c => c.id === activeCategoryId);
-  let currentTopRem = lastTopRef.current;
-
-  if (activeCategory) {
-    const idx = menuConfig.findIndex(c => c.id === activeCategory.id);
-    const childCount = activeCategory.children?.length || 0;
-    currentTopRem = 2.25 * (1 + 2 * idx - childCount);
-    lastTopRef.current = currentTopRem;
-  }
 
   const rawCompass = mapMode === MapMode.NORTH_UP ? 0 : -(ownship.heading || 0);
   const compassDelta = ((rawCompass - compassAngleRef.current + 180) % 360 + 360) % 360 - 180;
@@ -149,7 +62,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <>
       <div className="absolute z-30 left-2 flex flex-col gap-2 items-start pointer-events-none" style={{ top: 'calc(5rem + env(safe-area-inset-top))' }}>
         <div className="flex flex-row gap-2">
-          <QuickActionButton label="" icon={isOpen ? X : Menu} onClick={onToggle} active={isOpen} />
+          <QuickActionButton aria-label="Quick access" aria-expanded={isOpen} label="" icon={isOpen ? X : Menu} onClick={onToggle} active={isOpen} />
           <button
             onClick={() => setMapMode(mapMode === MapMode.NORTH_UP ? MapMode.HEADING_UP : MapMode.NORTH_UP)}
             className={`
@@ -173,20 +86,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
         </div>
         <div className="relative flex flex-row items-start gap-2">
-          <div role="group" aria-label="Quick Access Keys" aria-hidden={!isOpen} inert={!isOpen} className={`flex flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
+          <div role="group" aria-label="Quick Access Keys" aria-hidden={!isOpen} inert={!isOpen} className={`flex qak-stack  flex-col gap-2 p-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-800/50 transition-all duration-300 ease-in-out origin-top-left ${isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-0 pointer-events-none'}`}>
             {menuConfig.map(item => (
-              <QuickActionButton key={item.id} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} onClick={() => handleCategoryClick(item)} />
+              <QuickActionButton key={item.id} aria-expanded={item.id === 'map' ? mapOpen : undefined} label={item.label} subLabel={item.subLabel} icon={item.icon} active={item.active} disabled={!item.action} onClick={item.action} />
             ))}
           </div>
-          <div className={`absolute left-[calc(100%+0.5rem)] flex flex-col gap-2 p-1 bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-700/50 shadow-2xl transition-all duration-200 ease-out origin-left ${activeCategory && !activeCategory.action ? 'opacity-100 translate-x-0 scale-100' : 'opacity-0 -translate-x-4 scale-95 pointer-events-none'}`} style={{ top: `${currentTopRem}rem` }}>
-            {(activeCategory?.children || menuConfig.find(c => c.id === activeCategoryId)?.children)?.map(sub => (
-              <QuickActionButton key={sub.id} label={sub.label} subLabel={sub.subLabel} icon={sub.icon} active={sub.active} onClick={sub.action || (() => { })} />
-            ))}
-          </div>
+          {isOpen && mapOpen && <div role="group" aria-label="Map options" className="qak-stack flex flex-col gap-2 p-1 bg-slate-950/90 rounded-lg">
+            <QuickActionButton label="STREETS" icon={Layers} active={streets} aria-pressed={streets}
+              subLabel={streets ? 'ON' : 'OFF'} onClick={onStreets} />
+            {['night', 'slate', 'day'].map(value => <QuickActionButton key={value} label={value.toUpperCase()}
+              icon={value === 'day' ? Sun : value === 'night' ? Moon : MapIcon} active={theme === value}
+              aria-pressed={theme === value} onClick={() => onTheme?.(value)} />)}
+          </div>}
         </div>
       </div>
-      <ParameterHelper activeCategory={activeCategory} />
-
       {/* Changelog Modal */}
       {showChangelog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-auto" onClick={() => setShowChangelog(false)}>

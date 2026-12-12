@@ -23,23 +23,18 @@ after(async () => {
   await server?.close();
 });
 
-async function openPage(t, viewport, { hasTouch = false, controlTime = false, geolocation = center, delayGeolocation = false, search = '' } = {}) {
+async function openPage(t, viewport, { hasTouch = false, controlTime = false, geolocation = center, search = '' } = {}) {
   const context = await browser.newContext({ viewport, hasTouch, geolocation,
     permissions: ['geolocation'], serviceWorkers: 'block' });
   t.after(() => context.close());
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const page = await context.newPage();
-  if (delayGeolocation) {
-    await page.addInitScript(() => {
-      const readPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
-      navigator.geolocation.getCurrentPosition = (success, error, options) => {
-        readPosition(position => { window.applyTestPosition = () => success(position); }, error, options);
-      };
-    });
-  }
+  page.setDefaultTimeout(9000);
   if (controlTime) await page.clock.install();
   await page.goto(`${origin}/FakeMS/${search}`);
   await expect(page.locator('.leaflet-container')).toBeVisible();
+  await expect(page.getByText('Natural Earth · Overview')).toBeVisible();
+  if (!search) await expect(page.locator('.gps-readout')).toContainText('GPS ±');
   return page;
 }
 
@@ -65,7 +60,7 @@ async function runCommand(page, query, label, status) {
   const input = page.getByPlaceholder(/^Type a command/);
   await expect(input).toBeFocused();
   await input.fill(query);
-  const result = page.locator('li').filter({ has: page.getByText(label, { exact: true }) });
+  const result = page.getByRole('option').filter({ has: page.getByText(label, { exact: true }) });
   await expect(status ? result.getByText(status, { exact: true }) : result).toBeVisible();
   await input.press('Enter');
   await expect(input).toBeHidden();
@@ -95,7 +90,7 @@ function menuChooser(menu, tap) {
 }
 
 async function sectorOffsets(menu) {
-  const sectors = await Promise.all(['INFO', 'WPT', 'VIEW'].map(label =>
+  const sectors = await Promise.all(['INFO', 'WPT', /^(VIEW|NAV)$/].map(label =>
     menu.getByText(label, { exact: true }).locator('..').boundingBox()));
   return sectors.map(({ x, y }) => [Math.round(x - sectors[0].x), Math.round(y - sectors[0].y)]);
 }
@@ -155,7 +150,7 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await marker.click();
   const renamedMenu = page.getByRole('group', { name: 'Test Delta', exact: true });
   const chooseRenamed = menuChooser(renamedMenu, (x, y) => page.mouse.click(x, y));
-  await chooseRenamed('VIEW');
+  await chooseRenamed('NAV');
   await chooseRenamed('CENTER');
   await markerAt(marker, { x: 640, y: 400 });
   await page.reload();
@@ -174,7 +169,7 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   await details.getByRole('button', { name: 'Delete waypoint' }).click();
   await expect(marker).toHaveCount(0);
   await page.reload();
-  await expect(waypointMarkers(page)).toHaveCount(2);
+  await expect(waypointMarkers(page)).toHaveCount(0);
   await expect(marker).toHaveCount(0);
 });
 
@@ -215,7 +210,7 @@ test('palette creates validated static points and map placement compensates for 
   await input.fill('WPT 34, -181 Invalid');
   await expect(page.getByText('WPT <latitude>, <longitude> [name]', { exact: true })).toBeVisible();
   await input.press('Enter');
-  await expect(waypointMarkers(page)).toHaveCount(2);
+  await expect(waypointMarkers(page)).toHaveCount(0);
   await runCommand(page, 'WPT 34.045, -118.230 Fictional Point', 'CREATE WAYPOINT Fictional Point');
   await expect(page.getByRole('region', { name: 'Fictional Point' })).toContainText('-118.23000°');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -224,7 +219,7 @@ test('palette creates validated static points and map placement compensates for 
   await page.getByRole('button', { name: 'SIM', exact: true }).click();
   const toolbox = page.getByText('Sim Toolbox', { exact: true });
   const inputs = toolbox.locator('../..').getByRole('spinbutton');
-  await expect(page.getByText('SIM ⚠', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /NAV SIM/ })).toBeVisible();
   await page.clock.runFor(300);
   await page.getByRole('button', { name: '+90', exact: true }).click();
   await inputs.nth(2).fill('180');
@@ -257,19 +252,19 @@ test('palette creates validated static points and map placement compensates for 
 test('synthetic surface symbology stays legible across phone, tablet and desktop layouts', async t => {
   for (const [width, height, hasTouch] of [[390, 844, true], [1024, 768, true], [1280, 800, false]]) {
     await t.test(`${width}×${height}`, async t => {
-      const page = await openPage(t, { width, height }, { hasTouch, controlTime: width === 1280 });
+      const page = await openPage(t, { width, height }, { hasTouch, controlTime: width === 1280, search: '?nav=sim' });
       await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
       if (width === 1280) {
         const choose = await mapMenu(page, { x: 675, y: 605 }, (x, y) => page.mouse.click(x, y));
         await choose('VIEW');
         await choose('SHOW AIS');
       } else {
-        await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
         const toggle = qakToggle(page);
         await toggle.tap();
         const qak = page.getByRole('group', { name: 'Quick Access Keys' });
-        await qak.getByRole('button', { name: 'AIS OFF' }).tap();
-        const aisOn = qak.getByRole('button', { name: 'AIS ON' });
+        await page.getByRole('button', { name: 'AIS OFF' }).tap();
+        const aisOn = page.getByRole('button', { name: 'AIS ON' });
         await expect(aisOn).toBeVisible();
         const aisBox = await aisOn.boundingBox();
         assert.ok(aisBox.width >= 44 && aisBox.height >= 44, 'Quick Access Keys use the 44 CSS px floor');
@@ -329,15 +324,21 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       await expect(neutral.locator('rect')).toHaveCount(2);
       if (captureDirectory) await page.screenshot({ path: join(captureDirectory, `surface-selected-${width}.png`) });
       await details.getByRole('button', { name: 'Close' }).click();
+      await expect(neutral.locator('rect')).toHaveCount(2);
+      await expect(page.locator('.hook-box')).toContainText('SIM 201');
+      if (hasTouch) await page.touchscreen.tap(width - 28, 180);
+      else await page.mouse.click(width - 28, 180);
       await expect(neutral.locator('rect')).toHaveCount(1);
       if (width === 1280) {
         const choose = await mapMenu(page, { x: 675, y: 605 }, (x, y) => page.mouse.click(x, y));
         await choose('VIEW');
         await choose('VECTORS');
         await expect(tracks.locator('line')).toHaveCount(0);
-        const initialY = (await neutral.boundingBox()).y;
-        await page.clock.runFor(80_000);
-        await expect.poll(async () => (await neutral.boundingBox()).y).toBeLessThan(initialY);
+        // Both the viewport and contact move in SIM. Measure against a fixed waypoint.
+        const relativeY = async () => (await neutral.boundingBox()).y - (await mapMarker(page, 'wp-1').boundingBox()).y;
+        const initialY = await relativeY();
+        await page.clock.runFor(60_000);
+        await expect.poll(relativeY).toBeLessThan(initialY);
       }
       await runCommand(page, 'AIS', 'AIS', 'ON');
       await expect(tracks).toHaveCount(0);
@@ -345,22 +346,16 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
   }
 });
 
-test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them in the current pan and zoom', async t => {
-  const page = await openPage(t, { width: 900, height: 700 }, {
-    geolocation: { latitude: 48.39, longitude: -4.49 },
-    delayGeolocation: true,
-  });
-  await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(0);
+test('the AIS PW shows simulated tracks at the current pan and zoom', async t => {
+  const page = await openPage(t, { width: 900, height: 700 }, { search: '?nav=sim' });
+  await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
   await qakToggle(page).click();
   const qak = page.getByRole('group', { name: 'Quick Access Keys' });
-  const off = qak.getByRole('button', { name: 'AIS OFF' });
-  const on = qak.getByRole('button', { name: 'AIS ON' });
+  const off = page.getByRole('button', { name: 'AIS OFF' });
+  const on = page.getByRole('button', { name: 'AIS ON' });
   const trackIds = ['surface-201', 'surface-202', 'surface-203', 'surface-204'];
   await off.click();
   await expect(on).toBeVisible();
-  await page.waitForFunction(() => typeof window.applyTestPosition === 'function');
-  await page.evaluate(() => window.applyTestPosition());
-  await expect(page.getByText(/^N48°/)).toBeVisible();
   for (const id of trackIds) await expect(mapMarker(page, id)).toBeInViewport({ ratio: 1 });
   await on.click();
 
@@ -369,7 +364,7 @@ test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them 
   await page.mouse.move(550, 525, { steps: 10 });
   await page.mouse.up();
   await page.mouse.wheel(0, -600);
-  await expect.poll(() => page.locator('.leaflet-tile').last().evaluate(tile =>
+  await expect.poll(() => page.locator('img.leaflet-tile[src^="https://"]').last().evaluate(tile =>
     Number(new URL(tile.src).pathname.split('/')[1]))).toBeGreaterThan(9);
 
   await off.click();
@@ -381,7 +376,7 @@ test('the AIS QAK keeps mock tracks visible after a late GPS fix and shows them 
 });
 
 test('the simulation toolbox keeps Apply All inside a short viewport', async t => {
-  const page = await openPage(t, { width: 900, height: 700 });
+  const page = await openPage(t, { width: 900, height: 700 }, { search: '?nav=sim' });
   await page.getByRole('group', { name: 'Permanent Widgets' }).getByRole('button', { name: /NAV/ }).click();
   const panel = page.getByRole('region', { name: 'Simulation settings' });
   const panelBox = await panel.boundingBox();
@@ -394,7 +389,7 @@ test('the simulation toolbox keeps Apply All inside a short viewport', async t =
 });
 
 test('a denser synthetic set hides overlapping amplifiers and keeps the selected contact readable', async t => {
-  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?tracks=dense' });
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim&tracks=dense' });
   await runCommand(page, 'AIS', 'AIS', 'OFF');
   const tracks = page.locator('[data-entity-id^="surface-"]');
   await expect(tracks).toHaveCount(12);
@@ -428,7 +423,7 @@ test('a denser synthetic set hides overlapping amplifiers and keeps the selected
 });
 
 test('local routes, Direct-To and simulated contact focus share the map without an external feed', async t => {
-  const page = await openPage(t, { width: 1280, height: 800 });
+  const page = await openPage(t, { width: 1280, height: 800 }, { search: '?nav=sim' });
   const openRoutes = async () => {
     await qakToggle(page).click();
     await page.getByRole('button', { name: 'ROUTES', exact: true }).click();
@@ -439,6 +434,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   const target = await createRoute.boundingBox();
   assert.ok(target.width >= 44 && target.height >= 44);
   await createRoute.click();
+  await routes.getByRole('button',{name:'Edit route name'}).click();
   const routeName = routes.getByLabel('Route name', { exact: true });
   assert.ok((await routeName.boundingBox()).height >= 48);
   await routeName.fill('Demo loop');
@@ -449,7 +445,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   }
   const stops = routes.getByRole('list', { name: 'Route waypoints' }).getByRole('listitem');
   await expect(stops.nth(1)).toContainText(' NM · ETA ');
-  await stops.nth(1).getByRole('button', { name: 'Up' }).click();
+  await stops.nth(1).locator('.route-grip').dragTo(stops.first().locator('.route-grip'));
   await expect(stops.first()).toContainText('BRAVO');
   await expect(page.locator('path[stroke="#67e8f9"]')).toBeVisible();
   await page.reload();
@@ -482,12 +478,10 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await expect(inspector).toContainText('suspect · Simulated');
   await expect(inspector.getByText(/^Fixture age/)).toBeVisible();
   await inspector.getByRole('button', { name: 'Direct-To' }).click();
-  const follow = direct.getByRole('button', { name: 'Follow simulated contact' });
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await expect(direct).toContainText('SIM 201');
   await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
   await contact.click();
-  await choose('VIEW');
+  await choose('NAV');
   await choose('FOCUS');
   const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
   await expect(nav).toBeVisible();
@@ -495,28 +489,139 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await nav.click();
   await expect(nav).toHaveCount(0);
 
-  await qakToggle(page).click();
-  await page.getByRole('button', { name: 'STAB H/C', exact: true }).click();
+  await page.mouse.move(520, 510);
+  await page.mouse.down();
+  await page.mouse.move(560, 540, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByTitle('Recenter Map on Ownship')).toBeVisible();
   await contact.click();
-  await choose('VIEW');
+  await choose('NAV');
   await choose('FOCUS');
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
+  await qakToggle(page).click();
   await page.getByRole('button', { name: 'STAB GND', exact: true }).click();
   await expect(nav).toHaveCount(0);
   await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
-  await qakToggle(page).click();
 
   await contact.click();
-  await choose('VIEW');
+  await choose('NAV');
   await choose('HIDE');
   await expect(contact).toHaveCount(0);
 
   await openRoutes();
-  await stops.nth(1).getByRole('button', { name: 'Remove', exact: true }).click();
+  await stops.nth(1).getByRole('button', { name: /^Remove / }).click();
   await expect(stops).toHaveCount(1);
   await expect(page.locator('path[stroke="#67e8f9"]')).toHaveCount(0);
   await routes.getByRole('button', { name: 'Delete route', exact: true }).click();
   await routes.getByRole('button', { name: 'Confirm route deletion' }).click();
   await expect(routes.getByLabel('Route shown on map')).toHaveCount(0);
+});
+
+test('pie menu assembles a local mission and rehearsal restores the original map position', async t => {
+  const page = await openPage(t, { width: 1100, height: 760 }, { search: '?nav=sim' });
+  const button = name => page.getByRole('button', { name, exact: true });
+  const launch = page.getByRole('group', { name: 'Stabilized map' });
+  await launch.focus();
+  await launch.press('Shift+F10');
+  const menu = page.getByRole('dialog', { name: 'MAP ACTION' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(launch).toBeFocused();
+  const tap = (x, y) => page.mouse.click(x, y);
+  const first = { x: 360, y: 430 };
+  const choose = await mapMenu(page, first, tap);
+  await choose('WPT');
+  await choose('ADD TO ROUTE');
+  await expect(page.getByRole('button', { name: /Mission/ })).toContainText('1 stop');
+  await runCommand(page, 'ROUTES', 'ROUTES');
+  await expect(button('Start rehearsal')).toHaveCount(0);
+  await button('Close').click();
+  await launch.press('Shift+F10');
+  await menu.getByRole('button', { name: /WPT/ }).press('Enter');
+  await menu.getByRole('button', { name: 'ADD TO ROUTE' }).press('Enter');
+  await expect(page.getByRole('button', { name: /Mission/ })).toContainText('2 stops');
+  await runCommand(page, 'ROUTES', 'ROUTES');
+  await button('Start rehearsal').click();
+  await button('Pause').click();
+  const panel = page.getByRole('region', { name: 'Mission rehearsal' });
+  await expect(panel).toContainText('Paused');
+  const progress = panel.getByRole('progressbar');
+  const value = await progress.getAttribute('value');
+  await page.getByRole('button', { name: /Playback speed 30/ }).click();
+  await expect(page.getByRole('button', { name: /Playback speed 1×/ })).toBeVisible();
+  await expect(progress).toHaveAttribute('value', value);
+  await button('Resume').click();
+  await expect.poll(() => progress.getAttribute('value')).not.toBe(value);
+  await button('Exit').click();
+  await expect(panel).toHaveCount(0);
+  await button('Close').click();
+  await markerAt(mapMarker(page, 'ownship'), { x: 550, y: 380 });
+  await expect(generatedWaypoint(page)).toHaveCount(2);
+  await page.reload();
+  await runCommand(page, 'ROUTES', 'ROUTES');
+  await expect(page.getByLabel('Route shown on map')).toHaveValue(/^route-/);
+  await expect(page.getByRole('list', { name: 'Route waypoints' }).getByRole('listitem')).toHaveCount(2);
+});
+
+test('waypoint NAV turns SIM, tactical mode aligns immediately and cancels in one tap', async t => {
+  const page = await openPage(t, { width: 1100, height: 800 }, { search: '?nav=sim' });
+  await page.locator('[title^="Active:"]').click();
+  await page.mouse.move(550,400);
+  await page.mouse.wheel(0,-360);
+  await page.waitForTimeout(600);
+  const point = mapMarker(page,'wp-1');
+  const menu = page.getByRole('group',{name:'G01', exact:true});
+  const choose = menuChooser(menu,(x,y)=>page.mouse.click(x,y));
+  await point.click();
+  await choose('NAV');
+  await choose('DIRECT-TO');
+  const strip = page.getByRole('region',{name:'Direct-To'});
+  await expect(strip).toContainText('G01');
+  await expect(page.locator('.own-box')).not.toContainText('HDG 000');
+  await strip.getByRole('button').click();
+  await point.click({delay:1100});
+  await choose('NAV');
+  await choose('TACT DCT');
+  await expect(strip).toContainText('TACT DCT');
+  await expect(page.locator('.own-box')).toContainText(/HDG 0[34]\d/);
+  await strip.getByRole('button').click();
+  await expect(strip).toHaveCount(0);
+});
+
+test('object stops and touch reorder persist without publishing a duplicate waypoint',async t=>{
+  const page=await openPage(t,{width:1100,height:800},{hasTouch:true,search:'?nav=sim'});
+  const press=name=>page.getByRole('button',{name,exact:true}).tap();
+  const open=async()=>{await press('Quick access');await press('ROUTES')};
+  await page.mouse.move(550,400);
+  await page.mouse.wheel(0,-195);
+  await page.waitForTimeout(500);
+  await mapMarker(page,'apt-1').tap();
+  const choose=menuChooser(page.getByRole('group',{name:'BASE',exact:true}),(x,y)=>page.touchscreen.tap(Math.round(x),Math.round(y)));
+  await choose('WPT');await choose('ADD TO ROUTE');
+  await open();
+  for(const id of ['wp-1','en-1','wp-2']){
+    await page.getByLabel('Local waypoint or object').selectOption(id);
+    await press('Add waypoint');
+  }
+  const rows=page.locator('.route-list li');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText('BASE');
+  const box=await rows.nth(2).locator('.route-grip').boundingBox();
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:box.x+22,y}]:[]});
+  await touch('touchStart',box.y+24);
+  for(const dy of [10,30,60,90,104]) await touch('touchMove',box.y+24-dy);
+  await touch('touchEnd');
+  await expect(rows.first()).toContainText('HOSTILE 1');
+  await rows.first().locator('.route-grip').press('ArrowDown');
+  await expect(rows.first()).toContainText('BASE');
+  await page.reload();await open();
+  await expect(rows.nth(1)).toContainText('HOSTILE 1');
+  await expect(waypointMarkers(page)).toHaveCount(2);
+  await page.waitForTimeout(360);
+  if(captureDirectory) await page.screenshot({path:join(captureDirectory,'routes.png')});
+  await page.setViewportSize({width:390,height:844});
+  await expect(rows.last()).toBeInViewport({ratio:1});
+  if(captureDirectory) await page.screenshot({path:join(captureDirectory,'routes-mobile.png')});
 });

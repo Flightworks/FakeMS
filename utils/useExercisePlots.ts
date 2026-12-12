@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPlotEvent, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
+import { createBroadcastPlotBus } from '@flightworks/sigma-interop';
+import { EntityType, type Entity, type SystemStatus } from '../types';
+import type { SurfaceClassification, SurfaceTrack } from './surfaceTracks';
+
+function fixture(entity: Entity, observedAt: string): Plot {
+  const { position, label, speed, heading, altitude } = entity;
+  const base = { source: 'synthetic' as const, id: 'fakems/' + entity.id, position, label };
+  if (entity.type === EntityType.SURFACE_TRACK) return { ...base, kind: 'ais-vessel',
+    mmsi: String(990000000 + (entity as SurfaceTrack).trackNumber), observedAt, speedKt: speed ?? 0, courseDeg: heading ?? 0 };
+  if (entity.type === EntityType.AIRPORT) return { ...base, kind: 'airfield', icaoCode: 'ZZZZ' };
+  return { ...base, kind: 'air-track', callsign: label, courseDeg: heading ?? 0,
+    speedKt: speed ?? 0, altitudeFt: altitude ?? 0, observedAt };
+}
+
+function sensorTrack(plot: Plot): SurfaceTrack | undefined {
+  if (plot.kind !== 'air-track' && plot.kind !== 'ais-vessel') return;
+  const match = /^sensors\/(neutral|hostile|suspect|unknown)\/(\d{1,4})\/[a-f0-9-]{36}$/.exec(plot.id);
+  if (!match || plot.label.length > 40 || plot.speedKt > 999) return;
+  return {
+    id: plot.id, label: plot.label, position: plot.position, type: EntityType.SURFACE_TRACK,
+    speed: plot.speedKt, heading: plot.courseDeg, classification: match[1] as SurfaceClassification,
+    trackNumber: Number(match[2]), observedAt: plot.observedAt, received: true,
+    metadata: { sensor: plot.kind === 'air-track' ? 'RADAR' : 'AIS' },
+  };
+}
+
+// A short lease on the SDK plot bus represents active exercise producers.
+// Persistent point and sample-track lifecycles stay on the geographic service.
+export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entity, objects: Entity[], systems: SystemStatus) {
+  const latest = useRef({ ownship, objects, systems });
+  latest.current = { ownship, objects, systems };
+  const [tracks, setTracks] = useState<SurfaceTrack[]>([]);
+  useEffect(() => {
+    if (!enabled || typeof BroadcastChannel === 'undefined' || location.search.includes('sigma=owp-geographic')) return;
+    const bus = createBroadcastPlotBus();
+    const leases = new Map<string, { track: SurfaceTrack; time: number }>();
+    const unsubscribe = bus.subscribe(PLOT_TOPIC, event => {
+      const track = sensorTrack(event.plot);
+      const time = Date.parse(event.emittedAt);
+      if (!track || Math.abs(Date.now() - time) > 5000 || time <= (leases.get(track.id)?.time ?? 0)) return;
+      leases.set(track.id, { track, time });
+    });
+    function tick() {
+      const { ownship, objects, systems } = latest.current;
+      const now = new Date().toISOString();
+      // Never publish the device fix to the simulation bus.
+      if (!real) {
+        for (const entity of [ownship, ...objects]) {
+          if ((entity.type === EntityType.SURFACE_TRACK && !systems.ais) || (entity.type === EntityType.ENEMY && !systems.radar)) continue;
+          bus.publish(createPlotEvent(fixture(entity, now), crypto.randomUUID(), now));
+        }
+      }
+      if (leases.size) {
+        for (const [key, lease] of leases) if (Date.now() - lease.time > 4500) leases.delete(key);
+        setTracks([...leases.values()].map(item => item.track));
+      }
+    }
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => { clearInterval(timer); unsubscribe(); bus.close(); };
+  }, [enabled, real]);
+  return tracks;
+}
+
+// Optional second display in the paired build. This local view never enters
+// the synthetic plot bus, the geographic provider, or persisted snapshots.
+export function useDeviceDisplay(enabled: boolean, fix: import('./useGps').Fix | null, entities: Entity[],
+  marks: import('./waypoints').LocalWaypoint[]) {
+  const view = useRef({ fix, entities, marks });
+  view.current = { fix, entities, marks };
+  useEffect(() => {
+    if (!enabled || typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('fakems.device-display.v1');
+    const send = () => {
+      const { fix, entities, marks } = view.current;
+      const rows = [...entities, ...marks];
+      channel.postMessage(fix ? { time: Date.now(), fix, rows: rows.map(e => ({ id: e.id, label: e.label, position:e.position, kind: 'type' in e ? e.type : 'point' })) } : null);
+    };
+    send();
+    const timer = window.setInterval(send, 500);
+    return () => { clearInterval(timer); channel.postMessage(null); channel.close(); };
+  }, [enabled]);
+}

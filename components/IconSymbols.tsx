@@ -37,13 +37,18 @@ export const EnemySymbol = ({ selected }: { selected: boolean }) => (
   </svg>
 );
 
-export const WaypointSymbol = ({ selected, received = false, rotation = 0 }: { selected: boolean; received?: boolean; rotation?: number }) => (
+export const WaypointSymbol = ({ selected, received = false, rotation = 0, stop }: { stop?: string; selected: boolean; received?: boolean; rotation?: number }) => (
   <svg aria-hidden="true" viewBox="0 0 100 100" className={`w-full h-full overflow-visible ${received ? 'text-cyan-300' : 'text-amber-400'} fill-none stroke-current`}
     style={{ transform: `rotate(${-rotation}deg)` }}>
+    {stop ? <>
+      <circle cx="50" cy="50" r="24" fill="#0c2532" stroke="#67e8f9" strokeWidth="4" />
+      <text x="50" y="60" textAnchor="middle" fontSize={stop.length > 2 ? 18 : 28} stroke="none" fill="#ecfeff" fontWeight="bold">{stop}</text>
+    </> : <>
     <circle cx="50" cy="50" r="15" strokeWidth="6" strokeDasharray={received ? '10 6' : undefined} />
     <circle cx="50" cy="50" r="4" fill="currentColor" stroke="none" />
     <text x="50" y="90" textAnchor="middle" fontSize="24" stroke="none" fill="currentColor" fontWeight="bold">{received ? 'RX' : 'WP'}</text>
-    {selected && <circle cx="50" cy="50" r="25" stroke="white" strokeWidth="4" />}
+    </>}
+    {selected && <circle cx="50" cy="50" r="32" stroke="white" strokeWidth="4" />}
   </svg>
 );
 

@@ -1,7 +1,12 @@
 import type { Map as LeafletMap } from 'leaflet';
-import { createPlotEvent, isPlot, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
-import { createLocalPlotBus } from '@flightworks/sigma-interop';
+import {
+  geographicDisplayPosition, surfaceDisplayMotion, UCI_GEOGRAPHIC_SCHEMA_VERSION, type UciSurfaceTrackMessage,
+} from '@flightworks/sigma-contracts/uci-geographic';
+import {
+  createGeographicExchange, createLocalGeographicLink, SURFACE_TRACK_TOPIC,
+} from '@flightworks/sigma-interop/geographic-exchange';
 import { EntityType, type Entity, type Position } from '../types';
+import { fakeMsSystemId } from './geographicIdentity';
 import { mapPositionAtClientPoint } from './mapPosition';
 
 export type SurfaceClassification = 'neutral' | 'hostile' | 'suspect' | 'unknown';
@@ -81,41 +86,103 @@ export const DENSE_SURFACE_TRACKS: SurfaceTrack[] = Array.from({ length: 8 }, (_
   };
 });
 
-type SyntheticAisPlot = Extract<Plot, { kind: 'ais-vessel' }>;
+const fixtureProducerId = '31faed44-a425-4cfd-999c-b679cef482f7';
+const radiansPerDegree = Math.PI / 180;
+const metresPerSecondPerKnot = 1852 / 3600;
 
-export function parseSyntheticAisPlot(value: unknown): SyntheticAisPlot | null {
-  return isPlot(value) && value.kind === 'ais-vessel' && value.source === 'synthetic' ? value : null;
+export function createSurfaceFixtureMessage(track: SurfaceTrack, timestamp: string): UciSurfaceTrackMessage {
+  if (!Number.isFinite(track.speed) || track.speed < 0
+    || !Number.isFinite(track.heading) || track.heading < 0 || track.heading >= 360) {
+    throw new TypeError('Invalid synthetic surface motion');
+  }
+  const course = track.heading * radiansPerDegree;
+  const speed = track.speed * metresPerSecondPerKnot;
+  const longitude = track.position.lon === 180 ? -180 : track.position.lon;
+  return {
+    Entity: {
+      SecurityInformation: { Classification: 'U', OwnerProducer: [{ GovernmentIdentifier: 'FGI' }] },
+      MessageHeader: {
+        SystemID: { UUID: fixtureProducerId }, Timestamp: timestamp,
+        SchemaVersion: UCI_GEOGRAPHIC_SCHEMA_VERSION, Mode: 'SIMULATION',
+      },
+      ObjectState: 'NEW',
+      MessageData: {
+        EntityID: {
+          UUID: `8c3a841c-38e4-49e1-9b63-${track.trackNumber.toString(16).padStart(12, '0')}`,
+          DescriptiveLabel: track.label,
+        },
+        CreationTimestamp: { DateTime: timestamp },
+        Source: { SystemID: { UUID: fixtureProducerId }, SourceType: 'INTERNALLY_DERIVED' },
+        EntityStatus: 'CONFIRMED',
+        Identity: {
+          Environment: [{ Environment: 'SEA_SURFACE', Confidence: 100 }],
+          IdentityTimestamp: timestamp,
+        },
+        Kinematics: {
+          KinematicsTimeStamp: timestamp,
+          Position: { FixedPositionType: { FixedPoint: {
+            Latitude: track.position.lat * radiansPerDegree, Longitude: longitude * radiansPerDegree, Timestamp: timestamp,
+          } } },
+          Velocity: { NorthSpeed: speed * Math.cos(course), EastSpeed: speed * Math.sin(course), Timestamp: timestamp },
+        },
+      },
+    },
+  };
+}
+
+function surfaceTrackDisplay({ Entity }: UciSurfaceTrackMessage) {
+  const { EntityID, Kinematics } = Entity.MessageData;
+  const { speedKt, courseDeg } = surfaceDisplayMotion(Kinematics.Velocity);
+  const speed = Math.round((speedKt ?? NaN) * 10) / 10;
+  const speedAvailable = Number.isFinite(speed);
+  return {
+    label: EntityID.DescriptiveLabel ?? EntityID.UUID,
+    position: geographicDisplayPosition(Kinematics.Position.FixedPositionType.FixedPoint),
+    heading: courseDeg ?? 0,
+    speed: speedAvailable ? speed : 0,
+    observedAt: Kinematics.KinematicsTimeStamp,
+    speedAvailable,
+    courseAvailable: courseDeg !== undefined,
+  };
+}
+
+export function receivedSurfaceTrack(message: UciSurfaceTrackMessage): SurfaceTrack {
+  const { MessageHeader, MessageData } = message.Entity;
+  const uuid = MessageData.EntityID.UUID.toLowerCase();
+  return {
+    ...surfaceTrackDisplay(message),
+    id: `rx-surface-${MessageHeader.SystemID.UUID.toLowerCase()}-${uuid}`,
+    type: EntityType.SURFACE_TRACK,
+    trackNumber: parseInt(uuid.slice(-4), 16) % 10000,
+    classification: 'unknown',
+    received: true,
+  };
 }
 
 /** Boundary between the local fictional fixture producer and the simulation state. */
 export function ingestSurfaceFixtures(fixtures: readonly SurfaceTrack[], observedAt: string): SurfaceTrack[] {
-  const displayById = new Map(fixtures.map(track => [track.id, track]));
-  const tracks: SurfaceTrack[] = [];
-  const bus = createLocalPlotBus();
-  const unsubscribe = bus.subscribe(PLOT_TOPIC, ({ plot }) => {
-    const vessel = parseSyntheticAisPlot(plot);
-    const display = vessel && displayById.get(vessel.id);
-    if (vessel && display) tracks.push({
-      ...display,
-      label: vessel.label,
-      position: vessel.position,
-      heading: vessel.courseDeg,
-      speed: vessel.speedKt,
-      observedAt: vessel.observedAt,
-    });
+  const link = createLocalGeographicLink();
+  const producer = createGeographicExchange(link, { systemId: fixtureProducerId, acceptSource: () => false });
+  const receiver = createGeographicExchange(link, {
+    systemId: fakeMsSystemId, acceptSource: source => source === fixtureProducerId,
   });
+  const displayById = new Map<string, SurfaceTrack>();
   try {
     for (const track of fixtures) {
-      bus.publish(createPlotEvent({
-        kind: 'ais-vessel', source: 'synthetic', id: track.id, label: track.label,
-        position: track.position, mmsi: String(track.trackNumber).padStart(9, '0'),
-        courseDeg: track.heading, speedKt: track.speed, observedAt,
-      }, track.id, observedAt));
+      const message = createSurfaceFixtureMessage(track, observedAt);
+      displayById.set(message.Entity.MessageData.EntityID.UUID, track);
+      producer.publish(message);
     }
+    return receiver.snapshot().flatMap(frame => {
+      if (frame.topic !== SURFACE_TRACK_TOPIC) return [];
+      const display = displayById.get(frame.message.Entity.MessageData.EntityID.UUID);
+      return display ? [{ ...display, ...surfaceTrackDisplay(frame.message) }] : [];
+    });
   } finally {
-    unsubscribe();
+    receiver.close();
+    producer.close();
+    link.close();
   }
-  return tracks;
 }
 
 /** Viewport offsets for the contacts enabled with AIS. Four contacts keep the corner layout. */

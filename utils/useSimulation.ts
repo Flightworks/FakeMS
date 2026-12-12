@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Entity, EntityType, NavMode } from '../types';
+import { Position, Entity, EntityType, NavMode } from '../types';
 import { getDestinationPoint, distanceBetween, bearingBetween } from './geo';
 
 const KNOTS_TO_M_S = 0.514444; // 1 knot = 0.514444 m/s
@@ -103,11 +103,28 @@ export const stepEntity = (entity: Entity, dtSeconds: number): Entity => {
 /**
  * The core simulation engine Hook.
  */
+export type Guidance = { destination: Position; tactical: boolean; arrive: () => void } | null;
+
+export function guidedStep(aircraft: Entity, guidance: Guidance, dt: number) {
+    if (!guidance) return stepEntity(aircraft, dt);
+    const { lat, lon } = aircraft.position;
+    const dest = guidance.destination;
+    const range = distanceBetween(lat, lon, dest.lat, dest.lon);
+    const course = bearingBetween(lat, lon, dest.lat, dest.lon);
+    const next = stepEntity({ ...aircraft, continuousTurn: null, waypoints: undefined,
+        targetHeading: course, heading: guidance.tactical ? course : aircraft.heading }, dt);
+    if (range <= Math.max(2, next.speed * KNOTS_TO_M_S * dt)) {
+        guidance.arrive();
+        return { ...next, position: dest, targetHeading: next.heading, speed: 0, targetSpeed: 0 };
+    }
+    return next;
+}
+
 export const useSimulation = (
     initialEntities: Entity[],
     ownship: Entity,
     setOwnship: React.Dispatch<React.SetStateAction<Entity>>,
-    ownshipNavMode: NavMode
+    ownshipNavMode: NavMode, guidance?: React.MutableRefObject<Guidance>
 ) => {
     const [entities, setEntities] = useState<Entity[]>(initialEntities);
     const lastTickRef = useRef<number>(Date.now());
@@ -121,6 +138,7 @@ export const useSimulation = (
     const TICK_RATE_MS = 1000 / 30;
 
     useEffect(() => {
+        if (!entities.length && ownshipNavMode !== NavMode.SIM) return;
         lastTickRef.current = Date.now();
 
         const tick = () => {
@@ -135,16 +153,16 @@ export const useSimulation = (
 
             // Update ownship if in SIM mode
             if (navModeRef.current === NavMode.SIM) {
-                const updatedOwnship = stepEntity(ownshipRef.current, dtSeconds);
+                const updatedOwnship = guidedStep(ownshipRef.current, guidance?.current, dtSeconds);
                 if (updatedOwnship !== ownshipRef.current) {
                     setOwnship(updatedOwnship);
                 }
             }
         };
 
-        const interval = setInterval(tick, TICK_RATE_MS);
+        const interval = setInterval(tick, ownshipNavMode === NavMode.REAL ? 100 : TICK_RATE_MS);
         return () => clearInterval(interval);
-    }, [setOwnship]);
+    }, [setOwnship, entities.length, ownshipNavMode]);
 
     return { entities, setEntities };
 };

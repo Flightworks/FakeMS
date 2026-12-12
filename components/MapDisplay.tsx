@@ -1,16 +1,20 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { TileLayer, Marker, Polyline, useMap } from 'react-leaflet';
+import { Circle, CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { EntityType, StabMode, type Entity, type Position, type PrototypeSettings, type SystemStatus } from '../types';
 import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './IconSymbols';
 import { PieMenu, type PieMenuOption, type PieMenuProps } from '@flightworks/sigma-ui/pie-menu';
 import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type StabilizedMapProps } from '@flightworks/sigma-map/stabilized';
-import type { DisplayWaypoint, WaypointAction } from '../utils/waypoints';
+import type { sampleMission } from '../utils/mission';
+import type { LocalWaypoint, DisplayWaypoint, WaypointAction } from '../utils/waypoints';
 import { linePositions, mapOffset } from '../utils/navigation';
 import { mapPositionAtClientPoint } from '../utils/mapPosition';
 import { amplifierVisibility, isSurfaceTrack, surfaceTrackPositions, type AmplifierVisibility, type SurfaceTrack } from '../utils/surfaceTracks';
+import { Basemap } from './Basemap';
+import type { Fix } from '../utils/useGps';
+import { DistanceRings } from './DistanceRings';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
 import {
   Anchor, ArrowLeftRight, Crosshair, Eye, Info, ListFilter, MapPin, Move, Pencil, Trash2
@@ -32,28 +36,36 @@ L.Marker.prototype.options.icon = DefaultIcon;
 
 const isBootstrap = import.meta.env.MODE === 'bootstrap';
 
-function OfflineGrid() {
-  const map = useMap();
-  useEffect(() => {
-    const grid = L.gridLayer({ pane: 'tilePane', className: 'fakems-offline-grid' }).addTo(map);
-    return () => { grid.remove(); };
-  }, [map]);
-  return null;
-}
+const ignoreStatus = () => {};
 
 interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureSettings' | 'layers' | 'renderMarkers' | 'renderContextMenu'> {
   ownship: Entity;
   origin: Position;
   entities: Entity[];
   waypoints: readonly DisplayWaypoint[];
+  onHook?: (id: string | null) => void;
+  onOwnshipTap?: () => void;
+  real?: boolean;
+  streets?: boolean;
+  fresh?: boolean;
+  gpsFix?: Fix | null;
+  trail?: Position[][];
+  onMapStatus?: (value: string) => void;
+  centerMenuOpen?: boolean;
+  onCloseCenterMenu?: () => void;
+  onAddStop?: (position: Position, waypointId?: string) => void;
+  routeLabels?: ReadonlyMap<string, string>;
+  rehearsal?: ReturnType<typeof sampleMission>;
+  playbackOptions?: PieMenuOption[];
   onCreateWaypoint: (position: Position) => void;
   onPlaceWaypoint?: (position: Position) => void;
   onToggleSurfaceTracks: () => void;
   onPlaceSurfaceTracks: (positions: ReadonlyMap<string, Position>) => void;
   onInspectPosition: (position: Position) => void;
   onWaypointAction: (id: string, action: WaypointAction) => void;
-  onDirectTo?: (id: string) => void;
+  onDirectTo?: (id: string, tactical?: boolean) => void;
   onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide') => void;
+  fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
   guidancePosition?: Position;
   systems: SystemStatus;
@@ -61,6 +73,13 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   gestureSettings: PrototypeSettings;
   setGestureSettings: React.Dispatch<React.SetStateAction<PrototypeSettings>>;
 }
+
+const Trail = React.memo(function Trail({ segments, west }: { segments: Position[][]; west: boolean }) {
+  // Select the nearest world copy only when the reference hemisphere changes.
+  return <>{segments.map((points, index) => points.length > 1 &&
+    <Polyline key={index} interactive={false} positions={linePositions(points, west ? -90 : 90)}
+      pathOptions={{ color: '#5ff1c0', weight: 4 }} />)}</>;
+});
 
 function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
   const map = useMap();
@@ -71,7 +90,13 @@ function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
   return null;
 }
 
-function MapPieMenu(props: PieMenuProps) {
+function DismissMenu({ close }: { close: () => void }) {
+  useLayoutEffect(close, []);
+  return null;
+}
+
+function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
+  useLayoutEffect(() => { hook?.(); }, []);
   // The SDK fans the sectors toward the upper left and puts the title above them.
   const { innerWidth: width, innerHeight: height } = window;
   const x = Math.min(Math.max(props.x, Math.min(182, width / 2)), Math.max(width - 144, width / 2));
@@ -88,7 +113,17 @@ function MapPieMenu(props: PieMenuProps) {
 
   return createPortal(
     <div className="fixed inset-0 z-[60]" role="group" aria-label={props.title}
-      onPointerDownCapture={() => { pressedInMenu.current = true; }}
+      onPointerDownCapture={event => {
+        pressedInMenu.current = true;
+        // A new press in a transparent part of the fan dismisses it immediately.
+        // Consume the release here so it cannot clear the underlying selection.
+        const point = new DOMPoint(event.clientX - x, event.clientY - y);
+        const sectors = event.currentTarget.querySelectorAll<SVGPathElement>('.sigma-pie-menu__sectors path');
+        if (Array.from(sectors).some(path => path.isPointInFill(point))) return;
+        event.stopPropagation();
+        event.preventDefault();
+        props.onClose();
+      }}
       onPointerUpCapture={ignoreOpeningRelease} onClickCapture={ignoreOpeningRelease}>
       <PieMenu {...props} x={x} y={y} />
     </div>,
@@ -111,16 +146,16 @@ interface SymbolMarkerProps {
   events: L.LeafletEventHandlerFnMap;
 }
 
-function WaypointMarker({ waypoint, rotation, selected, events }: SymbolMarkerProps & { waypoint: DisplayWaypoint }) {
+function WaypointMarker({ waypoint, rotation, selected, events, stop }: SymbolMarkerProps & { waypoint: DisplayWaypoint; stop?: string }) {
   const received = waypoint.provenance === 'received';
   const { lat, lon } = waypoint.position;
   const position = useMemo<L.LatLngTuple>(() => [lat, lon], [lat, lon]);
   const icon = useMemo(() => createStabilizedMarkerIcon(waypoint.id, waypoint.label, (
     <>
-      <WaypointSymbol selected={selected} received={received} rotation={rotation} />
-      <span className="sr-only">{received ? 'Received waypoint' : 'Local waypoint'}</span>
+      <WaypointSymbol stop={stop} selected={selected} received={received} rotation={rotation} />
+      <span className="sr-only">{stop && `Stop ${stop} · `}{received ? 'Received waypoint' : 'Local waypoint'}</span>
     </>
-  ), rotation), [waypoint.id, waypoint.label, rotation, selected, received]);
+  ), rotation), [waypoint.id, waypoint.label, rotation, selected, received, stop]);
   return <Marker position={position} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
@@ -143,18 +178,21 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
   amplifiers: AmplifierVisibility;
 }) {
   const { id, classification, trackNumber, heading, speed, received, speedAvailable } = track;
-  const icon = useMemo(() => createStabilizedMarkerIcon(id, '', (
-    <SurfaceTrackSymbol {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable }} />
-  ), rotation), [id, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable]);
+  const icon = useMemo(() => createStabilizedMarkerIcon(id, track.metadata?.sensor ? track.metadata.sensor + ' · ' + track.label : '', (
+    <SurfaceTrackSymbol radar={track.metadata?.sensor === 'RADAR'} {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable }} />
+  ), rotation), [id, track.label, track.metadata?.sensor, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
   ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
-  onDirectTo, onContactAction, routeSegments = [], guidancePosition,
+  onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
+  centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
+  onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, ...view
 }) => {
+  const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef(entities);
@@ -165,13 +203,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   const hasSurfaceTracks = entities.some(entity => isSurfaceTrack(entity) && !entity.received);
 
   useEffect(() => {
-    // A GPS fix can arrive after the user has already enabled the demo layer.
     // Read the latest entities from a ref so a later simulation tick does not pin the contacts in place.
     if (systems.ais && hasSurfaceTracks && mapRef.current && viewportRef.current) {
       const tracks = entitiesRef.current.filter(isSurfaceTrack).filter(track => !track.received);
       onPlaceSurfaceTracks(surfaceTrackPositions(mapRef.current, viewportRef.current.getBoundingClientRect(), tracks));
     }
-  }, [systems.ais, hasSurfaceTracks, origin, onPlaceSurfaceTracks]);
+  }, [systems.ais, hasSurfaceTracks, onPlaceSurfaceTracks]);
 
   const handleMapSelection = (id: string | null) => {
     if (onPlaceWaypoint) {
@@ -182,9 +219,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    const opensMenu = waypoints.some(waypoint => waypoint.id === id)
-      || entities.some(entity => entity.id === id && isSurfaceTrack(entity));
-    onSelectEntity(opensMenu ? null : id);
+    if (id === ownship.id) {
+      ownshipTapped.current = true;
+      onOwnshipTap?.();
+      return;
+    }
+    onHook?.(id);
   };
 
   const inspectionEvents = (id: string, markerEvents: (id: string) => L.LeafletEventHandlerFnMap): L.LeafletEventHandlerFnMap => ({
@@ -198,10 +238,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   const centerMap = (position: Position) => {
     const base = view.stabMode === StabMode.GND && view.groundAnchor ? view.groundAnchor : ownship.position;
+    if (real) view.setStabMode(StabMode.GND);
     view.onPan(mapOffset(base, position));
   };
 
   const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint): PieMenuOption[] => {
+    if (playbackOptions) return playbackOptions;
     const ownshipMenu = subject?.id === ownship.id;
     const localWaypoint = subject && 'provenance' in subject && subject.provenance === 'local';
     const contact = subject && 'type' in subject && isSurfaceTrack(subject);
@@ -213,6 +255,11 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') },
         ]
       : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
+
+    if (onAddStop && !ownshipMenu) {
+      waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
+        action: () => onAddStop(position, subject?.id) });
+    }
 
     const centerOption: PieMenuOption = {
       label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
@@ -229,8 +276,9 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
       },
     ];
-    if ((localWaypoint || localContact) && onDirectTo) {
+    if (subject && !ownshipMenu && onDirectTo) {
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
+      viewOptions.push({label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true)});
     }
     if (contact && onContactAction) {
       viewOptions.push(
@@ -243,14 +291,14 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     return [
       { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
       localContact && onContactAction
-        ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }] }
+        ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }, ...waypointOptions.slice(1)] }
         : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
-      { label: 'VIEW', icon: Eye, subOptions: viewOptions },
+      { label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions },
     ];
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
-    if (onPlaceWaypoint) return null;
+    if (onPlaceWaypoint || (context.entityId === ownship.id && ownshipTapped.current)) return <DismissMenu close={close} />;
     const props = { x: context.x, y: context.y, onClose: close,
       glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
     if (context.type === 'MAP') {
@@ -260,25 +308,51 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     const subject = context.entityId === ownship.id ? ownship
       : waypoints.find(waypoint => waypoint.id === context.entityId) ?? entities.find(entity => entity.id === context.entityId);
     if (!subject) return null;
-    return <MapPieMenu {...props} title={subject.label} options={getPieOptions(subject.position, subject)} />;
+    return <MapPieMenu {...props} hook={subject.id === ownship.id ? undefined : () => onHook?.(subject.id)} title={subject.label} options={getPieOptions(subject.position, subject)} />;
   };
 
+  // Position changes every frame. Preserve the marker DOM during a press.
+  const icons = useRef(new Map<string, { key: string; icon: L.DivIcon }>());
   const createEntityIcon = (entity: Entity, rotation: number, isSelected: boolean) => {
+    const key = JSON.stringify([entity.label, entity.type, isSelected, real, fresh, rotation, entity.heading]);
+    const entry = icons.current.get(entity.id);
+    if (entry?.key === key) return entry.icon;
     let IconComponent;
     switch (entity.type) {
-      case EntityType.OWNSHIP: IconComponent = <HelicopterSymbol />; break;
+      case EntityType.OWNSHIP:
+        IconComponent = real ? <svg viewBox="0 0 48 48" className="w-full h-full" aria-hidden="true">
+          {fresh && entity.heading != null && <path d="M24 1 L15 15 L33 15 Z" fill="#67e8f9" />}
+          <circle cx="24" cy="24" r="13" fill="#021722" opacity=".8" />
+          <circle cx="24" cy="24" r="9" fill={fresh ? '#00a2de' : '#a66b12'} stroke="white" strokeWidth="3" />
+        </svg> : <HelicopterSymbol />;
+        break;
       case EntityType.ENEMY: IconComponent = <EnemySymbol selected={isSelected} />; break;
       case EntityType.AIRPORT: IconComponent = <AirportSymbol selected={isSelected} />; break;
       default: IconComponent = <WaypointSymbol selected={isSelected} />;
     }
 
-    return createStabilizedMarkerIcon(entity.id, entity.label, IconComponent, rotation, entity.heading);
+    const icon = createStabilizedMarkerIcon(entity.id, entity.label, IconComponent, rotation, entity.heading);
+    icons.current.set(entity.id, { key, icon });
+    return icon;
   };
 
   return (
-    <div ref={viewportRef} className="absolute inset-0" onPointerDownCapture={event => {
+    <div ref={viewportRef} data-placing={!!onPlaceWaypoint} className="absolute inset-0" onPointerDownCapture={event => {
+      ownshipTapped.current = false;
       releasePoint.current = null;
       multiTouch.current = !event.isPrimary;
+    }} onPointerDown={event => {
+      // Leaflet normally sends the compatibility mousedown only after a tap.
+      // Route the actual press into the same SDK gesture timer as a mouse.
+      if (event.pointerType === 'mouse' || !event.isPrimary || onPlaceWaypoint || !(event.target instanceof Element)) return;
+      const marker = event.target.closest('.custom-entity-icon');
+      if (!marker) return;
+      event.preventDefault();
+      mapRef.current?.eachLayer(layer => {
+        if (layer instanceof L.Marker && layer.getElement() === marker) {
+          layer.fire('mousedown', { originalEvent: event.nativeEvent });
+        }
+      });
     }} onPointerMoveCapture={event => {
       // The radial menu can consume the release of the hold that opened it.
       // A subsequent hover over the map must never continue that gesture as a pan.
@@ -288,31 +362,46 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         || (event.target instanceof Element && event.target.closest('.custom-entity-icon'))) return;
       releasePoint.current = { x: event.clientX, y: event.clientY };
     }}>
+      {centerMenuOpen && <PositionedPieMenu x={window.innerWidth / 2} y={window.innerHeight / 2}
+        title="MAP ACTION" keyboardNavigation onClose={onCloseCenterMenu}
+        hapticEnabled={gestureSettings.hapticEnabled} glowIntensity={gestureSettings.glowIntensity}
+        positionAt={positionAt} getOptions={getPieOptions} />}
       <StabilizedMap
         {...view}
         ownship={ownship}
         gestureSettings={gestureSettings}
         onSelectEntity={handleMapSelection}
-        layers={isBootstrap ? <OfflineGrid /> : <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />}
+        layers={<Basemap streets={!!streets} onStatus={onMapStatus} />}
         renderMarkers={(rotation, markerEvents) => {
-          const amplifiers = surfaceAmplifierModes(entities, systems.ais, mapRef.current, selectedEntityId);
+          const amplifiers = surfaceAmplifierModes(entities, systems.ais || systems.radar, mapRef.current, selectedEntityId);
           return (
           <>
             <MapReference mapRef={mapRef} />
+            {real && gpsFix && fresh && <Circle center={[gpsFix.position.lat, gpsFix.position.lon]} radius={gpsFix.accuracy}
+              interactive={false} pathOptions={{ color: '#67e8f9', fillOpacity: .12, weight: 1 }} />}
+            {trail.length > 0 && <Trail segments={trail} west={ownship.position.lon < 0} />}
+            {isBootstrap && !real && <DistanceRings center={ownship.position} rotation={rotation} />}
+            {fixes.map(fix => <CircleMarker key={fix.id} interactive={false} radius={6}
+              center={[fix.position.lat, fix.position.lon]} pathOptions={{color:'#67e8f9',weight:2,fillOpacity:.35}} />)}
             {routeSegments.map((points, index) => <Polyline key={index} interactive={false}
               positions={linePositions(points, ownship.position.lon)} pathOptions={{ color: '#67e8f9', weight: 3 }} />)}
+            {rehearsal && <Polyline interactive={false}
+              positions={linePositions([...rehearsal.mission.legs.slice(0, rehearsal.index + 1).map(leg => leg.from.position),
+                ownship.position], ownship.position.lon)}
+              pathOptions={{ color: '#6ee7b7', weight: 5 }} />}
             {guidancePosition && <Polyline interactive={false} positions={linePositions([ownship.position, guidancePosition], ownship.position.lon)}
               pathOptions={{ color: '#fbbf24', weight: 3, dashArray: '8 6' }} />}
-            <Marker
+            {(!real || gpsFix) && <Marker
               position={[ownship.position.lat, ownship.position.lon]}
+              zIndexOffset={rehearsal || real ? 1200 : 0}
               icon={createEntityIcon(ownship, rotation, selectedEntityId === ownship.id)}
               eventHandlers={markerEvents(ownship.id)}
-            />
+            />}
             {entities
               .filter(entity => {
                 if (entity.type === EntityType.ENEMY) return systems.radar;
                 if (entity.type === EntityType.FRIENDLY) return systems.adsb;
-                return entity.type !== EntityType.SURFACE_TRACK || systems.ais;
+                return entity.type !== EntityType.SURFACE_TRACK || (entity.metadata?.sensor === 'RADAR' ? systems.radar : systems.ais);
               })
               .map(entity => isSurfaceTrack(entity) ? (
                 <SurfaceTrackMarker key={entity.id} track={entity} rotation={rotation}
@@ -324,11 +413,11 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
                   key={entity.id}
                   position={[entity.position.lat, entity.position.lon]}
                   icon={createEntityIcon(entity, rotation, selectedEntityId === entity.id)}
-                  eventHandlers={markerEvents(entity.id)}
+                  eventHandlers={inspectionEvents(entity.id, markerEvents)}
                 />
               ))}
             {waypoints.map(waypoint => (
-              <WaypointMarker key={waypoint.id} waypoint={waypoint} rotation={rotation} selected={selectedEntityId === waypoint.id}
+              <WaypointMarker key={waypoint.id} waypoint={waypoint} stop={routeLabels?.get(waypoint.id)} rotation={rotation} selected={selectedEntityId === waypoint.id}
                 events={inspectionEvents(waypoint.id, markerEvents)} />
             ))}
           </>

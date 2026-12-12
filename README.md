@@ -1,52 +1,36 @@
-<div align="center">
-  <img width="1200" height="475" alt="Fake MS - HMI Design Prototype" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+# Fake MS
 
-  <h1>Fake MS (Mission System)</h1>
-  <p><strong>A high-fidelity, tactile-first playground for Human-Machine Interface (HMI) prototyping.</strong></p>
+Fake MS is a touch-first moving map and mission recorder for SIGMA. The primary controls are the **NAV** and **Mission** Permanent Widgets (PWs). The menu on the left opens the Quick Access Keys (QAKs). Hold the map or tap a waypoint for the contextual Pie Menu.
 
-  <p>
-    <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
-    <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-    <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
-    <img src="https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white" alt="Leaflet" />
-  </p>
-</div>
+## Use device location
 
----
+Serve the app over trusted HTTPS or localhost. Allow location access in the browser. The standard build starts in **REAL**. Select **NAV → REAL** in Bootstrap. The browser supplies estimates from the device, which may use GPS, Wi-Fi or other sources.
 
-## 🚁 Project Vision
+- **STAB** switches between H/C and GND. Pan to hold the map on the ground, then tap the recenter control or the edge arrow to follow your position again. The compass switches between north up and heading up. Course is derived from movement when available.
+- **Mission → Start mission** records a trail while the page is active. Mark a position, pause or resume, then choose **Finish → Save GPX** before closing or reloading. The track is held in memory. Waypoints persist in browser storage.
+- The display shows accuracy and age. An amber last fix suspends live actions until a new position arrives. Treat this prototype as an aid for experimentation. It is unsuitable for safety-critical navigation.
 
-**Fake MS** is designed as a "Heads-Down Display" (HDD) simulator for modern aviation and tactical systems. It serves as a functional sandbox for designers and developers to explore **Human-Machine Interface (HMI)** concepts without the overhead of real mission software.
+OpenStreetMap street requests reveal the viewed area to the tile service. Use **Quick Access → MAP** in either mode to toggle **STREETS** and select **NIGHT**, **SLATE** or **DAY**. The local overview uses Natural Earth and IGN Admin Express COG 2018 for the French Mediterranean coast and Corsica. A complete first load of the production app installs the offline files. The overview lacks street-level detail. Recordings stay local. See the [exchange settings](docs/04-configuration.md) before sharing a device location or starting a simulation near your current position.
 
-> [!NOTE]
-> This is a functional prototype built to test interaction control laws, gesture ergonomics, and complex spatial data visualization in real-time.
+## Run locally
 
----
+Use Node.js 22.12 or later. No API key is required.
 
-## ⚡ Tactical Features
+```sh
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1
+```
 
-### 🗺️ Advanced Tactical Map
-Built on Leaflet and customized for mission-aware navigation:
-- **Stabilization Modes**: Seamlessly toggle between `NORTH-UP` and `HEADING-UP` (Map-Centric vs. Ego-Centric).
-- **WGS84 Precision**: All distance and bearing calculations use high-fidelity geodesic and spherical math.
-- **Tactical Symbology**: Fictional icons for ownship, hostiles, waypoints and surface tracks. These are display experiments, not a military symbology standard.
-- **Gesture Control**: Precision panning and zooming with support for pinch-to-zoom and long-press interaction.
+Open the printed URL at `/FakeMS/`. Use `?nav=sim` for simulation without requesting device location. Use `?nav=real` to open either build in REAL. A phone connecting to another machine needs trusted HTTPS.
 
-### 🔘 Radial Interaction (Pie Menu)
-Optimized for high-stress environments where tiny buttons fail:
-- **Context-Aware**: Different menus for map, ownship, and target entities.
-- **Flick-to-Select**: Fast, muscle-memory driven workflows with tactile/haptic feedback.
-- **Ghost Buster**: Prevents accidental triggers on touch devices via advanced pointer filtering.
+## SIGMA Bootstrap
 
-### ⌨️ Smart Command Bar (Scratchpad)
-A powerful HUD tool combining natural language commands with a navigation computer:
-- **Math Engine**: Native support for degrees in trig and complex expressions (e.g., `cos45`).
-- **Coordinate Projection**: Project points using bearing/range shorthand (e.g., `HOSTILE1 180/5`).
-- **Interactive Workspace**: Support for "Swipe Right to Execute" and "Drag-to-Map" workflows.
-- **Fuzzy Search**: Instantly find entities or system commands (RADAR, EOTS, DCT).
+Build with `npm run build -- --mode bootstrap`. Bootstrap opens in **SIM** and runs the synthetic exercise with the bundled map and streets off by default. Local synthetic waypoint updates can be shared with a configured peer.
 
----
+For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **WPT → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
+
+[Interface guide](docs/03-interface-guide.md) · [Device settings](docs/04-configuration.md) · [Scratchpad](docs/05-scratchpad-guide.md) · [Build, tests and exchange](docs/06-sigma-sdk.md)
 
 ## 🛠️ Technology Stack
 
@@ -59,33 +43,3 @@ A powerful HUD tool combining natural language commands with a navigation comput
 | **Math** | [mathjs](https://mathjs.org/) | Robust command-bar calculations and unit conversions. |
 | **Styles** | [Tailwind CSS](https://tailwindcss.com/) | Modern, responsive utility styling. |
 | **Icons** | [Lucide](https://lucide.dev/) | Clean, vector-based aviation symbology. |
-
----
-
-## 📖 Explore the Docs
-
-Dive deeper into the design philosophy and technical setup:
-
-- [📁 **Vision & Philosophy**](./docs/01-introduction.md) — The "Why" behind the project.
-- [📁 **Interface Guide**](./docs/03-interface-guide.md) — Map mechanics, Pie Menus, and Telemetry.
-- [📁 **Command Bar Guide**](./docs/05-scratchpad-guide.md) — Mastery of coordinates, math, and tactical tools.
-- [📁 **Local Configuration**](./docs/04-configuration.md) — Tuning the visual and tactile engine.
-
----
-
-## 🚀 Lab Start
-
-1.  **Clone & Install**:
-    ```bash
-    npm install
-    ```
-2.  **API Config**: Create a `.env.local` and add your `GEMINI_API_KEY`.
-3.  **Launch Experiment**:
-    ```bash
-    npm run dev
-    ```
-
----
-<div align="center">
-  <p><em>Created for designers who believe interfaces should be both powerful and beautiful.</em></p>
-</div>

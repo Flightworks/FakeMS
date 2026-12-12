@@ -86,7 +86,8 @@ describe('CommandRegistry', () => {
     });
 
     it('should find system commands', () => {
-      const commands = getCommands('radar', mockContext);
+      expect(getCommands('radar', mockContext).some(c => c.id === 'sys-radar')).toBe(true);
+      const commands = getCommands('radar', { ...mockContext, ownshipNavMode: NavMode.SIM });
       const radarCmd = commands.find(c => c.id === 'sys-radar');
       expect(radarCmd).toBeDefined();
       expect(radarCmd?.label).toBe('RADAR');
@@ -103,6 +104,18 @@ describe('CommandRegistry', () => {
         const commands = getCommands('dct target', mockContext);
         const dctCmd = commands.find(c => c.id === 'dct-target1');
         expect(dctCmd).toBeDefined();
+    });
+
+    it('opens the actual route editor and uses waypoint guidance for DCT', () => {
+      const openRoutes = vi.fn();
+      const directTo = vi.fn();
+      const entities = [{ ...mockOwnship, id: 'wp-1', label: 'BRAVO', type: EntityType.WAYPOINT }];
+      const context = { ...mockContext, entities, openRoutes, directTo };
+      getCommands('ROUTES', context)[0].action();
+      expect(openRoutes).toHaveBeenCalledOnce();
+      getCommands('DCT BRAVO', context)[0].action();
+      expect(directTo).toHaveBeenCalledWith('wp-1');
+      expect(getCommands('ETA BRAVO', context)[0].subLabel).toContain('0.0 NM');
     });
 
     it('should create save text fallback for unmatched queries', () => {
