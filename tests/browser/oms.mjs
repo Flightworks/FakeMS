@@ -5,11 +5,15 @@ import { chromium, expect } from '@playwright/test';
 import { preview } from 'vite';
 import { WebSocketServer } from 'ws';
 
-const waypoint = JSON.parse(readFileSync(
-  new URL('../test/fixtures/uci-waypoint.json', import.meta.resolve('@flightworks/sigma-contracts')),
+const [waypoint] = JSON.parse(readFileSync(
+  new URL('../test/fixtures/uci-geographic.json', import.meta.resolve('@flightworks/sigma-contracts/uci-geographic')),
   'utf8',
 ));
 const coordinates = { latitude: 34.0522, longitude: -118.2437 };
+waypoint.OpPoint.MessageHeader.SystemID.UUID = '4c09af13-87c1-4e5e-8919-a77199d5e6c0';
+Object.assign(waypoint.OpPoint.MessageData.PointChoice.Point.Position.FixedPoint, {
+  Latitude: coordinates.latitude * Math.PI / 180, Longitude: coordinates.longitude * Math.PI / 180,
+});
 const markerSelector = '[data-entity-id^="uci:"]';
 const subscription = 'sigma-waypoints';
 const info = {
@@ -22,7 +26,7 @@ const info = {
   },
 };
 
-test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket without changing the default view', async () => {
+test('FakeMS receives native read-only waypoints over OWP, applies removal and resubscribes on reload', async () => {
   const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
   const sockets = new WebSocketServer({
     server: server.httpServer,
@@ -69,6 +73,11 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     live.OpPoint.MessageHeader.Mode = 'LIVE';
     live.OpPoint.MessageData.OpPointID.UUID = '8b20513d-9797-4ec8-9268-efa70655de71';
     send(subscription, live);
+    const unknown = structuredClone(live);
+    unknown.OpPoint.MessageHeader.Mode = 'SIMULATION';
+    unknown.OpPoint.MessageHeader.SystemID.UUID = '7c46c0d0-985a-4bf8-ac0f-7359ea2a3ae7';
+    unknown.OpPoint.MessageData.OpPointID.DescriptiveLabel = 'Unknown producer';
+    send(subscription, unknown);
     send('another-subscription', {
       OpPoint: { ...waypoint.OpPoint, MessageData: live.OpPoint.MessageData },
     });
@@ -78,6 +87,7 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     send(subscription, displayedWaypoint);
     const marker = page.locator(markerSelector).first();
     await expect(marker.getByText('Synthetic waypoint', { exact: true })).toBeVisible();
+    await expect(page.locator(markerSelector)).toHaveCount(1);
     const received = page.locator('.custom-entity-icon', { has: marker });
     await received.click();
     const menu = page.getByRole('group', { name: 'Synthetic waypoint' });
@@ -115,6 +125,29 @@ test('FakeMS receives UCI simulation waypoints through a real OWP WebSocket with
     send(subscription, next);
     await expect(page.locator(markerSelector)).toHaveCount(2);
     await expect(marker.getByText('Synthetic waypoint updated', { exact: true })).toBeVisible();
+
+    const removal = structuredClone(update);
+    removal.OpPoint.ObjectState = 'REMOVED';
+    removal.OpPoint.MessageHeader.Timestamp = '2026-11-29T12:00:02Z';
+    send(subscription, removal);
+    await expect(page.locator(markerSelector)).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Synthetic waypoint updated' })).toBeHidden();
+    send(subscription, update);
+    next.OpPoint.ObjectState = 'UPDATED';
+    next.OpPoint.MessageHeader.Timestamp = '2026-11-29T12:00:03Z';
+    next.OpPoint.MessageData.OpPointID.DescriptiveLabel = 'Second synthetic waypoint updated';
+    send(subscription, next);
+    await expect(marker.getByText('Second synthetic waypoint updated', { exact: true })).toBeVisible();
+    await expect(page.locator(markerSelector)).toHaveCount(1);
+
+    const previousClient = client;
+    await page.reload();
+    await expect.poll(() => frames.filter(frame => frame.startsWith('SUB ')).length).toBe(2);
+    assert.notEqual(client, previousClient);
+    send(subscription, next);
+    await expect(marker.getByText('Second synthetic waypoint updated', { exact: true })).toBeVisible();
+    await expect(page.locator(markerSelector)).toHaveCount(1);
+    assert.ok(frames.every(frame => !frame.startsWith('PUB ')));
     await expect(page.locator('[title^="Active:"]')).toHaveAttribute('title', 'Active: HEADING UP');
     await context.close();
   } finally {

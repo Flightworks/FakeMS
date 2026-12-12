@@ -16,7 +16,7 @@ import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode,
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
-import { bootstrapMode, bootstrapRouteStorage, bootstrapWaypointStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
+import { bootstrapMode, bootstrapRouteStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
 import { airportRouteWaypoint, type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
 import { scenarioTrackPresentation } from './utils/scenarioTracks';
 import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
@@ -64,8 +64,15 @@ const App: React.FC = () => {
   const [startingEntities] = useState(initialEntities);
   const { entities, setEntities } = useSimulation(startingEntities, ownship, setOwnship, ownshipNavMode);
   const omsWaypoints = useOmsWaypoints();
-  const [localWaypoints, setLocalWaypoints] = useLocalWaypoints(bootstrapMode ? bootstrapWaypointStorage : undefined);
-  const peer = useBootstrapGeography(localWaypoints);
+  const [privateWaypoints, setPrivateWaypoints] = useLocalWaypoints(undefined, !bootstrapMode);
+  const peer = useBootstrapGeography();
+  const { setLocalWaypoints: setBootstrapWaypoints } = peer;
+  const localWaypoints = bootstrapMode ? peer.localWaypoints : privateWaypoints;
+  const setLocalWaypoints = useCallback((update: React.SetStateAction<LocalWaypoint[]>) => {
+    if (bootstrapMode) return setBootstrapWaypoints(update);
+    setPrivateWaypoints(update);
+    return true;
+  }, [setBootstrapWaypoints, setPrivateWaypoints]);
   const { routes, saveRoutes, storageFailed } = useLocalRoutes(bootstrapMode ? bootstrapRouteStorage : undefined);
   const [routeId, setRouteId] = useState('');
   const [routesOpen, setRoutesOpen] = useState(false);
@@ -76,7 +83,7 @@ const App: React.FC = () => {
   const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
   const waypoints = useMemo<DisplayWaypoint[]>(() => [
     ...localWaypoints,
-    ...omsWaypoints.map(({ id, label, position }) => ({ id, label, position, provenance: 'received' as const })),
+    ...omsWaypoints,
     ...peer.waypoints,
   ], [localWaypoints, omsWaypoints, peer.waypoints]);
 
@@ -249,14 +256,14 @@ const App: React.FC = () => {
   const createWaypoint = useCallback((position: Position, label?: string) => {
     const suffix = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     const waypoint: LocalWaypoint = { id: `wp-${suffix}`, label: label ?? `WP-${suffix.slice(0, 5).toUpperCase()}`, position, provenance: 'local' };
-    setLocalWaypoints(previous => [...previous, waypoint]);
+    if (!setLocalWaypoints(previous => [...previous, waypoint])) return;
     setRoutesOpen(false);
     setNavigationPrompt(null);
     setInspection({ id: waypoint.id, action: 'details' });
   }, [setLocalWaypoints]);
 
   const updateWaypoint = (id: string, update: Partial<Pick<LocalWaypoint, 'position' | 'label'>>) => {
-    setLocalWaypoints(previous => previous.map(waypoint => waypoint.id === id ? { ...waypoint, ...update } : waypoint));
+    return setLocalWaypoints(previous => previous.map(waypoint => waypoint.id === id ? { ...waypoint, ...update } : waypoint));
   };
 
   const createTrack = (position: Position) => {
@@ -277,7 +284,7 @@ const App: React.FC = () => {
 
   const placeWaypoint = (position: Position) => {
     if (movingWaypointId === null) return;
-    updateWaypoint(movingWaypointId, { position });
+    if (!updateWaypoint(movingWaypointId, { position })) return;
     inspectEntity(movingWaypointId);
   };
 
@@ -508,6 +515,11 @@ const App: React.FC = () => {
           </SigmaStatus>
         </div>
       )}
+      {peer.checkpointFailed && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50">
+          <SigmaStatus level="critical">Could not save or restore the geographic exchange.</SigmaStatus>
+        </div>
+      )}
 
       <div style={{ transformOrigin: 'bottom left' }} className="absolute inset-0 pointer-events-none">
         {origin && <OwnshipPanel ownship={ownship} origin={origin} prototypeSettings={prototypeSettings} />}
@@ -529,7 +541,7 @@ const App: React.FC = () => {
           onSave={(label, position) => updateWaypoint(selectedWaypoint.id, { label, position })}
           onDirectTo={() => handleDirectTo(selectedWaypoint.id)}
           onDelete={() => {
-            setLocalWaypoints(previous => previous.filter(waypoint => waypoint.id !== selectedWaypoint.id));
+            if (!setLocalWaypoints(previous => previous.filter(waypoint => waypoint.id !== selectedWaypoint.id))) return;
             const nextRoutes = removeWaypointFromRoutes(routes, selectedWaypoint.id);
             if (nextRoutes.some((item, index) => item !== routes[index])) saveRoutes(nextRoutes);
             setDirectTo(previous => previous?.kind === 'waypoint'

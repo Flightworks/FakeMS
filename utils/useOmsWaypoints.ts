@@ -1,17 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
-import { PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
-import { createOmsWaypointFeed } from '@flightworks/sigma-interop/oms-waypoints';
+import { useEffect, useState } from 'react';
+import { geographicDisplayPosition, type UciWaypointMessage } from '@flightworks/sigma-contracts/uci-geographic';
+import { createGeographicExchange, WAYPOINT_TOPIC } from '@flightworks/sigma-interop/geographic-exchange';
+import { createOwpGeographicLink } from '@flightworks/sigma-interop/owp-geographic';
+import { bootstrapPeerSystemId, fakeMsSystemId } from './geographicIdentity';
+import type { DisplayWaypoint } from './waypoints';
 
-export type OmsWaypoint = Extract<Plot, { kind: 'waypoint' }>;
+const waypointDemoProducer = '4c09af13-87c1-4e5e-8919-a77199d5e6c0';
 
-interface WaypointUpdate {
-  plot: OmsWaypoint;
-  timestamp: number;
+function displayWaypoint({ OpPoint }: UciWaypointMessage): DisplayWaypoint {
+  const { MessageHeader, MessageData } = OpPoint;
+  const { OpPointID, PointChoice } = MessageData;
+  return {
+    id: `uci:${MessageHeader.SystemID.UUID.toLowerCase()}:${OpPointID.UUID.toLowerCase()}`,
+    label: OpPointID.DescriptiveLabel?.trim() ? OpPointID.DescriptiveLabel : 'Synthetic waypoint',
+    position: geographicDisplayPosition(PointChoice.Point.Position.FixedPoint),
+    provenance: 'received',
+  };
 }
 
 /** Synthetic read-only waypoint overlay, enabled explicitly for the local demo. */
-export function useOmsWaypoints(): OmsWaypoint[] {
-  const [updates, setUpdates] = useState<ReadonlyMap<string, WaypointUpdate>>(() => new Map());
+export function useOmsWaypoints(): DisplayWaypoint[] {
+  const [waypoints, setWaypoints] = useState<DisplayWaypoint[]>([]);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('sigma') !== 'oms'
@@ -19,24 +28,25 @@ export function useOmsWaypoints(): OmsWaypoint[] {
 
     const endpoint = new URL('oms', new URL(import.meta.env.BASE_URL, window.location.origin));
     endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-    const feed = createOmsWaypointFeed({ url: endpoint, serviceId: 'fakems-waypoints' });
-    const unsubscribe = feed.subscribe(PLOT_TOPIC, ({ plot, emittedAt }) => {
-      if (plot.kind !== 'waypoint') return;
-      const timestamp = Date.parse(emittedAt);
-      setUpdates(previous => {
-        const current = previous.get(plot.id);
-        if (current && timestamp <= current.timestamp) return previous;
-        const next = new Map(previous);
-        next.set(plot.id, { plot, timestamp });
-        return next;
-      });
+    const link = createOwpGeographicLink({
+      url: endpoint, serviceId: 'fakems-waypoints', receiveWaypointsOnly: true,
     });
+    const exchange = createGeographicExchange(link, {
+      systemId: fakeMsSystemId,
+      acceptSource: source => source === waypointDemoProducer || source === bootstrapPeerSystemId,
+    });
+    const unsubscribe = exchange.subscribe(() => {
+      setWaypoints(exchange.snapshot().flatMap(frame =>
+        frame.topic === WAYPOINT_TOPIC ? [displayWaypoint(frame.message)] : []));
+    });
+    void link.ready.catch(() => exchange.close());
 
     return () => {
       unsubscribe();
-      feed.close();
+      exchange.close();
+      link.close();
     };
   }, []);
 
-  return useMemo(() => Array.from(updates.values(), ({ plot }) => plot), [updates]);
+  return waypoints;
 }

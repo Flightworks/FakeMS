@@ -10,7 +10,7 @@ Fake MS is a high-fidelity, tactile-first interface designed for **Human-Machine
 *   **Stabilization Modes**: Implements `NORTH-UP` and `HEADING-UP`. Supports **Maintain Screen Position** which ensures the ownship remains at consistent screen coordinates during orientation switches and continuous maneuvers.
 *   **Stabilization & Feedback Protection**: Avoid updating global `panOffset` from `moveend` events triggered by programmatic `setView` calls. This prevents "stabilization feedback loops" where the system overwrites the panned coordinates on every frame.
 *   **Visual Synchronization**: Map rotation transitions (CSS `transition`) should be `none` during active stabilization to ensure the visual state perfectly matches the ground-relative calculations.
-*   **Symbology**: Employs top-down helicopter silhouette for ownship and simplified military-grade symbology (APP-6) as high-contrast visual anchors for tracking experiments.
+*   **Symbology**: Uses a top-down helicopter silhouette for ownship and simplified, non-standard symbology as high-contrast visual anchors for tracking experiments.
 *   **Projection & Math**: Uses Mercator-based tile mapping with **WGS84 Geodesic math** for distance and bearing calculations (`utils/geo.ts`). `MapDisplay.tsx` handles the conversion from World Coordinates (Meters) -> Mercator -> Screen (Pixels). **Note**: Ghosting distance and boundary clipping MUST be calculated relative to the parent viewport dimensions (`mapContainerRef.current?.parentElement`), as the `MapContainer` itself is oversized for tile buffering.
 *   **Offline Resilience**: Dynamic loading and caching of dark-mode geographic tiles (CartoDB) via Service Worker for simulation stability.
 
