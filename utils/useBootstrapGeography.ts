@@ -118,7 +118,10 @@ function receivedObjects(frames: GeographicFrame[]) {
   return { waypoints, tracks };
 }
 
-export function useBootstrapGeography() {
+export function useBootstrapGeography(publish: boolean,
+  onRequest: (id: string, remove: boolean, update: Pick<LocalWaypoint, 'label' | 'position'>) => void) {
+  const callback = useRef(onRequest);
+  callback.current = onRequest;
   const exchange = useRef<GeographicExchange | null>(null);
   const canTransmit = useRef(false);
   const [localWaypoints, showLocalWaypoints] = useState<LocalWaypoint[]>([]);
@@ -129,7 +132,7 @@ export function useBootstrapGeography() {
 
   useEffect(() => {
     const mode = new URLSearchParams(location.search).get('sigma');
-    if (!bootstrapMode) return;
+    if (!bootstrapMode || (!publish && mode === 'owp-geographic')) return;
     const cal = mode === 'owp-geographic';
     const receiveOnly = mode === 'oms';
     if (cal ? typeof WebSocket === 'undefined' : !receiveOnly && typeof BroadcastChannel === 'undefined') return;
@@ -152,7 +155,7 @@ export function useBootstrapGeography() {
     try {
       instance = createGeographicExchange(link, {
         systemId, acceptSource: source => !receiveOnly && source === peerId,
-        checkpoint: { storage: localStorage, key: 'fakems.bootstrap.geographic.v2', migrate: restoreLegacyWaypoints },
+        checkpoint: publish ? { storage: localStorage, key: 'fakems.bootstrap.geographic.v2', migrate: restoreLegacyWaypoints } : undefined,
         onCheckpointError: () => setCheckpointFailed(true),
       });
       const current = instance;
@@ -160,7 +163,10 @@ export function useBootstrapGeography() {
       setFrames(current.snapshot());
       showLocalWaypoints(readOwnedWaypoints(current).map(localDisplay));
       canTransmit.current = !owp;
-      if (!owp && !receiveOnly) current.synchronize(peerId);
+      if (!owp && !receiveOnly) {
+        if (publish) current.synchronize(peerId);
+        else current.requestSnapshot(peerId);
+      }
     } catch {
       instance?.close();
       link.close();
@@ -169,6 +175,20 @@ export function useBootstrapGeography() {
     }
     const current = instance;
     exchange.current = current;
+    const ready = !cal && !receiveOnly ? new BroadcastChannel('sigma.demo.geography-ready.v1') : null;
+    if (ready) ready.onmessage = ({ data }) => {
+      if (data === peerId) current.requestSnapshot(peerId);
+    };
+    const proposals = publish && !cal && !receiveOnly
+      ? new BroadcastChannel('sigma.demo.waypoint-proposals.v1') : null;
+    if (proposals) proposals.onmessage = ({ data }) => {
+      const match = readOwnedWaypoints(current).find(({ OpPoint }) =>
+        OpPoint.MessageData.OpPointID.UUID === data?.id && OpPoint.MessageHeader.Timestamp === data?.version);
+      if (!match || typeof data.label !== 'string' || !/^[ -~]{1,40}$/.test(data.label) ||
+        !Number.isFinite(data.lat) || Math.abs(data.lat) > 90 || !Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return;
+      callback.current(localDisplay(match).id, data.remove === true,
+        { label: data.label, position: { lat: data.lat, lon: data.lon } });
+    };
     if (owp) {
       setCalStatus('connecting');
       void owp.ready.then(() => {
@@ -184,12 +204,14 @@ export function useBootstrapGeography() {
     }
     return () => {
       active = false;
+      ready?.close();
+      proposals?.close();
       unsubscribe?.();
       current.close();
       link.close();
       exchange.current = null;
     };
-  }, []);
+  }, [publish]);
 
   const setLocalWaypoints = useCallback((update: SetStateAction<LocalWaypoint[]>) => {
     const instance = exchange.current;

@@ -1,50 +1,16 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { TopSystemBar } from '../../components/TopSystemBar';
-import { SystemStatus, NavMode, PrototypeSettings } from '../../types';
+import { NavMode } from '../../types';
 
 describe('TopSystemBar Component', () => {
-  const mockSystems: SystemStatus = {
-    radar: true,
-    adsb: false,
-    ais: false,
-    eots: false
-  };
-
-  const mockGestureSettings: PrototypeSettings = {
-    tapThreshold: 300,
-    indicatorDelay: 250,
-    longPressDuration: 1000,
-    jitterTolerance: 20,
-    uiScale: 1.0,
-    glowIntensity: 1.0,
-    animationSpeed: 300,
-    mapDim: 1.0,
-    hapticEnabled: false,
-    ownshipPanelPos: 'BL',
-    ownshipPanelScale: 1.0,
-    ownshipPanelOpacity: 0.95,
-    ownshipShowCoords: true,
-    ownshipShowDetails: true,
-    showSpeedVectors: true,
-    stabAutoGndOnPan: false,
-    stabFreezeHeadingDrop: true,
-    stabSnapRecenter: false,
-    stabRecenterOnOrientSwitch: false,
-    stabAutoRecenterDelay: 0,
-    stabSmoothUnfreeze: false,
-    stabMaintainScreenPosOnOrient: true,
-  };
-
   const mockProps = {
-    systems: mockSystems,
+    onNav: vi.fn(), onMission: vi.fn(),
     navMode: NavMode.REAL,
     setNavMode: vi.fn(),
     ownship: { id: 'ownship', label: 'OWNSHIP', position: { lat: 0, lon: 0 }, heading: 0, speed: 0, type: 'FRIENDLY' as any },
     setOwnship: vi.fn(),
-    gestureSettings: mockGestureSettings,
-    setGestureSettings: vi.fn(),
   };
 
 
@@ -58,9 +24,13 @@ describe('TopSystemBar Component', () => {
     expect(zuluText.parentElement).toHaveClass('text-xl');
   });
 
-  it('renders STABLN and HMI CFG buttons', () => {
+  it('groups Mission and NAV as Permanent Widgets', () => {
     render(<TopSystemBar {...mockProps} />);
-    expect(screen.getByText('STABLN')).toBeInTheDocument();
-    expect(screen.getByText('HMI')).toBeInTheDocument();
+    const widgets = screen.getByRole('group', { name: 'Permanent Widgets' });
+    expect(widgets.querySelectorAll('button')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /NAV *REAL/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Mission *Idle/ }));
+    expect(mockProps.onNav).toHaveBeenCalledOnce();
+    expect(mockProps.onMission).toHaveBeenCalledOnce();
   });
 });

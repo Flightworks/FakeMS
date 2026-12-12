@@ -102,7 +102,7 @@ test('FakeMS receives native read-only waypoints over OWP, applies removal and r
     await received.press('Enter');
     const readOnly = page.getByRole('region', { name: 'Synthetic waypoint' });
     await expect(readOnly).toContainText('Received waypoint · Read only');
-    await expect(readOnly.getByRole('button')).toHaveText(['Close']);
+    await expect(readOnly.getByRole('button')).toHaveText(['Add to route', 'Direct-To', 'Close']);
     await expect(marker.locator('circle')).toHaveCount(3);
     const xPosition = () => marker.evaluate(element => element.getBoundingClientRect().x);
     const before = await xPosition();

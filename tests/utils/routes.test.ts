@@ -15,6 +15,15 @@ describe('local routes', () => {
     expect(resolveRoute(route, [a, b])).toEqual([a, b, a]);
   });
 
+  it('restores fixed objects and resolves shared waypoint references only while available', () => {
+    const fix = {...a, id:'wp-fix-1', label:'Base'};
+    const shared = {...b, id:'rx-wp-123'};
+    const [saved] = parseRoutes([{...route, waypointIds:[shared.id,fix.id], fixes:[fix,a]}]);
+    expect(saved.fixes).toEqual([fix]);
+    expect(resolveRoute(saved,[shared])).toEqual([shared,fix]);
+    expect(resolveRoute(saved,[])).toEqual([fix]);
+  });
+
   it('reorders without mutating the route and removes all references to a deleted waypoint', () => {
     expect(moveRouteStop(route.waypointIds, 1, 0)).toEqual([b.id, a.id, a.id]);
     expect(moveRouteStop(route.waypointIds, 0, -1)).toBe(route.waypointIds);

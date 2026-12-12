@@ -19,11 +19,11 @@ function displayWaypoint({ OpPoint }: UciWaypointMessage): DisplayWaypoint {
 }
 
 /** Synthetic read-only waypoint overlay, enabled explicitly for the local demo. */
-export function useOmsWaypoints(): DisplayWaypoint[] {
+export function useOmsWaypoints(enabled = true): DisplayWaypoint[] {
   const [waypoints, setWaypoints] = useState<DisplayWaypoint[]>([]);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('sigma') !== 'oms'
+    if (!enabled || new URLSearchParams(window.location.search).get('sigma') !== 'oms'
       || typeof WebSocket === 'undefined') return;
 
     const endpoint = new URL('oms', new URL(import.meta.env.BASE_URL, window.location.origin));
@@ -46,7 +46,7 @@ export function useOmsWaypoints(): DisplayWaypoint[] {
       exchange.close();
       link.close();
     };
-  }, []);
+  }, [enabled]);
 
   return waypoints;
 }

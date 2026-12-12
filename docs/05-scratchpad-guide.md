@@ -57,7 +57,7 @@ When a coordinate is recognized, you get three instant actions:
 
 Enter `WPT <latitude>, <longitude> [name]`, for example `WPT 34.045, -118.230 Fictional Point`. Use signed decimal degrees with a comma between latitude and longitude. Latitude is limited to ±90° and longitude to ±180°. The optional name can contain spaces and has a 40-character limit.
 
-Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. The same point can be created from the map pie menu without typing. Tap a local point to access **WPT → EDIT**, **MOVE** or **DELETE**. `DET` switches the ownship panel between full telemetry and the short view. The pie menu and the **HMI** Permanent Widget change the same setting.
+Press Enter or choose **CREATE WAYPOINT** to create and select the point. A generated name is used when the name is omitted. The same point can be created from the map pie menu without typing. Tap a local point to access **WPT → EDIT**, **MOVE** or **DELETE**. `DET` switches the ownship panel between full telemetry and the short view. In SIM the Pie Menu also offers **VIEW → DET**.
 
 ---
 
@@ -68,7 +68,7 @@ Execute complex navigation and projection tasks against live map entities.
 *(Note: Entity names are fuzzy-matched, so typing `hostle` or `h1` will usually match `HOSTILE 1`!)*
 
 ### Direct-To (DCT)
-Instantly lock the map onto a tracked entity or waypoint.
+For a local waypoint, display Direct-To guidance. For other entities, center the map at their current position.
 *   `DCT HOSTILE 1`
 *   `DCT BRAVO`
 *   `DCT BASE`
@@ -84,21 +84,20 @@ Estimate your arrival time based on the distance to the target and your current 
 *   `ETA ALPHA`
 *   `ETA HOSTILE 2`
 
-*(The result will display your Estimated Time En Route (ETE) in minutes, along with the slant range in kilometers.)*
+*(The result will display your Estimated Time En Route (ETE) in minutes, along with the surface distance in nautical miles.)*
 
 ---
 
 ## 🕹️ System Controls
 
-Toggle your vehicle's sensors and map orientations instantly without hunting for buttons.
+Use `NAV REAL` or `NAV SIM` to change position source. Both modes support map orientation. Use the shared QAKs to manage the synthetic layers in both modes.
 
 | System | Command | Fuzzy Keywords to try |
 | :--- | :--- | :--- |
 | **Radar** | `RADAR` | `rdr`, `radar`, `sensor` |
-| **ADS-B** | `ADSB` | `adsb`, `transponder`, `ident` |
+| **Route editor** | `ROUTES` | `mission`, `plan`, `route` |
 | **AIS (simulated surface tracks)** | `AIS` | `ais`, `ship`, `marine`, `surface` |
 | **Ownship declutter** | `DET` | `det`, `declutter`, `details` |
-| **Visual/Camera** | `EOTS` | `eots`, `camera`, `visual` |
 | **Map Mode** | `North Up` | `north`, `nup` |
 | **Map Mode** | `Heading Up` | `heading`, `hup` |
 

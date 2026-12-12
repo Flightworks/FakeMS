@@ -69,10 +69,10 @@ describe('InfoPanels Components', () => {
       );
 
       expect(screen.getByText('OWNSHIP')).toBeInTheDocument();
-      expect(screen.getByText('HDG')).toBeInTheDocument();
+      expect(screen.getByText(/HDG/)).toBeInTheDocument();
       expect(screen.getByText('045')).toBeInTheDocument();
 
-      expect(screen.getByText('TAS')).toBeInTheDocument();
+      expect(screen.getByText(/TAS/)).toBeInTheDocument();
       expect(screen.getByText('250')).toBeInTheDocument();
     });
 
@@ -86,8 +86,8 @@ describe('InfoPanels Components', () => {
         />
       );
 
-      expect(screen.queryByText('HDG')).not.toBeInTheDocument();
-      expect(screen.getByText('TELEMETRY_MINIMIZED')).toBeInTheDocument();
+      expect(screen.queryByText(/HDG/)).not.toBeInTheDocument();
+      expect(screen.getByText('OWNSHIP')).toBeInTheDocument();
     });
   });
 
@@ -100,9 +100,9 @@ describe('InfoPanels Components', () => {
         />
       );
 
-      expect(screen.getByText('FROM H/C')).toBeInTheDocument();
-      expect(screen.getByText('BRG')).toBeInTheDocument();
-      expect(screen.getByText('DIST')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: /Inspect/})).toBeInTheDocument();
+      expect(screen.getByText(/BRG/)).toBeInTheDocument();
+      expect(screen.getByText(/DIST/)).toBeInTheDocument();
     });
 
     it('returns null if entity or ownship is missing', () => {

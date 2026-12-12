@@ -11,10 +11,11 @@ interface WaypointPanelProps {
   onClose: () => void;
   onSave: (label: string, position: Position) => void | boolean;
   onDelete: () => void;
+  onAddStop?: () => void;
   onDirectTo?: () => void;
 }
 
-export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, onDelete, onDirectTo }: WaypointPanelProps) {
+export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, onDelete, onDirectTo, onAddStop }: WaypointPanelProps) {
   const editable = waypoint.provenance === 'local';
   const action = editable ? mode : 'details';
   const showDetails = () => onModeChange('details');
@@ -29,7 +30,7 @@ export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, o
   }
 
   return (
-    <SigmaPanel title={waypoint.label} className={action === 'details' ? 'map-infobox' : 'map-inspector'}>
+    <SigmaPanel title={waypoint.label} className="map-inspector">
       <p className="mb-2 text-sm text-slate-300">{editable ? 'Local waypoint' : 'Received waypoint · Read only'}</p>
       {action === 'edit' ? (
         <WaypointForm waypoint={waypoint} onCancel={showDetails} onSave={(label, position) => {
@@ -52,10 +53,11 @@ export function WaypointPanel({ waypoint, mode, onModeChange, onClose, onSave, o
                 <>
                   <SigmaButton tone="primary" onClick={() => onModeChange('edit')}>Edit</SigmaButton>
                   <SigmaButton onClick={() => onModeChange('move')}>Move</SigmaButton>
-                  {onDirectTo && <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>}
                   <SigmaButton tone="danger" onClick={() => onModeChange('delete')}>Delete</SigmaButton>
                 </>
               )}
+              {onAddStop && <SigmaButton onClick={onAddStop}>Add to route</SigmaButton>}
+              {onDirectTo && <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>}
               <SigmaButton onClick={onClose}>Close</SigmaButton>
             </div>
           )}

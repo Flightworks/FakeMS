@@ -14,6 +14,8 @@ interface CommandPaletteProps {
   mapMode: MapMode;
   setMapMode: (mode: MapMode) => void;
   ownship: Entity;
+  openRoutes?: CommandContext['openRoutes'];
+  directTo?: CommandContext['directTo'];
   createWaypoint?: CommandContext['createWaypoint'];
   toggleDeclutter?: () => void;
   ownshipShowDetails?: boolean;
@@ -32,6 +34,7 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
   mapMode,
   setMapMode,
   ownship,
+  openRoutes, directTo,
   createWaypoint,
   toggleDeclutter,
   ownshipShowDetails,
@@ -43,12 +46,13 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
     const context: CommandContext = {
       entities,
       ownship,
+      hasPosition: ownshipNavMode === NavMode.SIM || !!directTo,
       systems,
       setMapMode,
       toggleSystem,
       panTo: (x, y) => onPan({ x, y }),
       history, // Pass history to registry
-      openDocument,
+      openDocument, openRoutes, directTo,
       createWaypoint,
       toggleDeclutter,
       ownshipShowDetails,
@@ -56,14 +60,14 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
       toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
     };
     return getCommands(query, context);
-  }, [entities, ownship, systems, mapMode, createWaypoint, toggleDeclutter, ownshipShowDetails]);
+  }, [entities, ownship, systems, mapMode, createWaypoint, toggleDeclutter, ownshipShowDetails, openRoutes, directTo, ownshipNavMode, onPan, setMapMode, toggleSystem, openDocument, setOwnshipNavMode]);
 
   return (
     <ScratchpadPalette
       isOpen={isOpen}
       onClose={onClose}
       suggest={suggest}
-      historyKey="cmd_history"
+      historyKey={ownshipNavMode === NavMode.REAL ? 'fakems.gps.history' : 'cmd_history'}
       placeholder="Type a command (e.g., 'DCT', 'TK2 180 5')..."
       swipeLabel="DIRECT TO"
       onDragResult={(event, command, query) => {

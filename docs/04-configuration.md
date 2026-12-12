@@ -1,48 +1,21 @@
-# Configuration & Customization
+# Device settings
 
-Fake MS allows you to tailor the interface to your specific needs.
+## REAL
 
-## Visual Settings
+Use trusted HTTPS or localhost and allow location for the site and browser. For better accuracy, enable precise location on the device if available. If permission was denied, change it in site settings and select **NAV → Retry location**. The browser can return a coarse network estimate. Check the accuracy displayed on the map.
 
-You can adjust how the application looks in real-time through the Sidebar settings:
+Keep Fake MS visible and the device awake. Browsers can suspend location updates for background tabs and locked screens. Recordings stay in memory until a reload or close. Export GPX before leaving. Marked waypoints and Scratchpad history are stored locally under separate keys for REAL and SIM.
 
-*   **Panel Scale**: Make the info panels larger or smaller.
-*   **Opacity (Alpha)**: Make the interface more or less transparent so you can see more of the map underneath.
-*   **UI Glow**: Adjust the intensity of the "glow" effect on buttons and text for better visibility.
-*   **Map Dimming**: Adjust the brightness of the map tiles independently of the UI.
-*   **Ownship Panel Position**: Quickly relocate the Ownship telemetry panel to any of the four corners (TL, TR, BL, BR) to avoid obscuring tactical data.
+OpenStreetMap provides online street detail. Tile requests reveal the viewed area. In either mode use **Quick Access → MAP → STREETS** to switch to the bundled regional overview. The setting is remembered on this browser. The offline overview is generalized and unsuitable for street or safety-critical navigation.
 
-## Track & Information Management
+## SIM
 
-Control what data is visible on your Heads-Down Display:
+Set heading, speed and turn rate in **NAV → SIM** and choose **Apply All**. Use **VIEW → DET** to switch telemetry detail or **VIEW → VECTORS** to toggle synthetic speed vectors. The standalone build starts in REAL. Bootstrap starts in SIM with the local atlas. Use `?nav=real` to start Bootstrap with the device location. Switching from REAL to SIM seeds the exercise with the last known position. Without a fix the demo starts in California.
 
-*   **Show Coordinates**: Toggle the display of Latitude/Longitude on the Ownship panel.
-*   **Show Details (DET)**: A "Declutter" toggle that hides secondary telemetry (Speed, Alt, Hdg) to focus purely on navigation.
-*   **Speed Vectors**: Toggle velocity leaders on all map entities. These vectors indicate where a target will be in the future based on its current heading and speed.
+## Paired display
 
-## Technical Settings
+Serve the paired apps on a trusted origin in the same browser profile. In SIM, exercise positions including the starting location and synthetic waypoints are shared. In REAL, **NAV → Sensor display** opts into a temporary local mirror of the device fix, personal marks and exercise objects. Reloading or leaving REAL turns it off. Other pages on that origin can listen to the channel. A point explicitly published relative to a device fix may reveal that location.
 
-Several settings control the underlying engine:
+Simulated air contacts remain available in REAL. **RADAR** shows air tracks and **AIS** shows maritime tracks. These fixtures and incoming plots are fictional. A track will expire shortly after its producer stops sending updates.
 
-*   **Gesture Calibration**: Adjust sensitivity for `tapThreshold`, `indicatorDelay`, and `longPressDuration`.
-*   **Animation Speed**: Control the duration of map transitions and panel animations.
-*   **Haptic Feedback**: Enable or disable vibration feedback for radial menu highlights and command executions.
-*   **Map Persistence**: The application automatically caches map tiles for offline use, ensuring the mission continues even without network access.
-
-## Stabilization & Orientation
-
-Fine-tune how the map behaves during movement and mode switches:
-
-*   **Auto GND on Pan**: Automatically switches stabilization to `GND` (Ground) mode when a manual pan gesture is detected. This prevents the map from "snapping back" to the ownship while you are trying to look at something else.
-*   **Recenter on Orient**: Controls whether the map jumps back to the ownship when switching between `NORTH-UP` and `HEADING-UP` modes. Disable this to maintain your current panned view during orientation changes.
-*   **Maintain Pos on Orient**: When enabled, switching between `NORTH-UP` and `HEADING-UP` will rotate the map around the current helicopter position on screen. This keeps the helicopter in the same place for the operator, even if the map itself rotates significantly.
-*   **Smooth Unfreeze**: Animates the map rotation transition from a frozen heading (in `GND` mode) back to the live heading when recentering.
-*   **Auto Recenter Timer**: (Prototype) Set a delay for the map to automatically return to `HELICO` (Ownship Centered) mode after a period of inactivity.
-*   **Snap Recenter**: If enabled, the map instantly jumps to the ownship when recentering, instead of flying back smoothly.
-
-## Advanced: Prototype Settings
-
-The `PrototypeSettings` object in the code allows for live manipulation of all variables. This is the primary sandbox for developers to test new HMI control laws before they are finalized.
-
----
-[Back to Interface Guide](./03-interface-guide.md) | [Back to Home](../README.md)
+[Interface guide](03-interface-guide.md) · [Scratchpad](05-scratchpad-guide.md)
