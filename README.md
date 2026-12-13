@@ -43,3 +43,7 @@ For the optional rehearsal, open **Quick Access → ROUTES → Use sample route 
 | **Math** | [mathjs](https://mathjs.org/) | Robust command-bar calculations and unit conversions. |
 | **Styles** | [Tailwind CSS](https://tailwindcss.com/) | Modern, responsive utility styling. |
 | **Icons** | [Lucide](https://lucide.dev/) | Clean, vector-based aviation symbology. |
+
+## Hosted deployments
+
+The existing [GitHub Pages release](https://flightworks.github.io/FakeMS/) and its deployment workflow are independent and remain supported. An additional downstream SIGMA integration deployment builds FakeMS in Bootstrap mode from its main revision, alongside the peer application. That integration is reconciled by its own central workflow; no deployment credential or publication trigger is needed in this public repository. Pull requests do not publish to the downstream host. Keep GitHub Pages as a fallback until the downstream hosting is validated.
