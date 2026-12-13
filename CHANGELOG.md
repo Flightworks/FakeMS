@@ -2,6 +2,10 @@
  
  All notable changes to this project will be documented in this file.
  
+## [1.6.1] - 2026-12-13
+
+- Restore the Bootstrap storage warning when a geographic checkpoint cannot be saved or restored. A failed waypoint deletion remains available for retry.
+
 ## [1.6.0] - 2026-12-12
 
 - Move RADAR and AIS to the top. Keep all Quick Access Keys visible without scrolling.

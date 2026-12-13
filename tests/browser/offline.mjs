@@ -74,6 +74,23 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   await input.press('Enter');
   const marker = page.locator('[data-entity-id^="wp-"]').getByText('Offline Point', { exact: true });
   await expect(marker).toBeVisible();
+  const waypointPanel = page.getByRole('region', { name: 'Offline Point', exact: true });
+  await waypointPanel.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirm = waypointPanel.getByRole('button', { name: 'Delete waypoint', exact: true });
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('fakems.bootstrap.geographic.v2/') && key.endsWith('/removed')) {
+        Storage.prototype.setItem = write;
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      }
+      return write.call(this, key, value);
+    };
+  });
+  await confirm.click();
+  await expect(page.getByText('Could not save or restore the geographic exchange.')).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await expect(marker).toBeVisible();
   await page.reload();
   await expect(marker).toBeVisible();
   await page.goto(appUrl + '?sigma=oms');
