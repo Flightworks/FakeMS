@@ -724,6 +724,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       <div className="map-credit" title="Regional coastline · IGN Admin Express COG 2018">
         {mapStatus === 'OpenStreetMap' ? <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> : <><span>{mapStatus}</span>{mapStatus.startsWith('Natural Earth') && ' · IGN 2018'}</>}
       </div>
+      {peer.checkpointFailed && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50">
+          <SigmaStatus level="critical">Could not save or restore the geographic exchange.</SigmaStatus>
+        </div>
+      )}
       {peer.calStatus && (
         <div className="pointer-events-none absolute bottom-36 left-3 z-40 max-w-xs">
           <SigmaStatus level={peer.calRejected || peer.calStatus === 'disconnected' ? 'warning' : 'information'}>
