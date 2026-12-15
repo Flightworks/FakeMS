@@ -1,7 +1,9 @@
+import {Workspace} from './hmi/ui/Layout';
+import { Toolbox } from './hmi/ui/Toolbox';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMapStabilization } from '@flightworks/sigma-map/stabilization';
-import { SigmaButton, SigmaPanel, SigmaStatus } from '@flightworks/sigma-ui';
+import { SigmaButton, SigmaStatus } from '@flightworks/sigma-ui';
 
 import { Crosshair, Compass, RotateCcw, Play, Pause, Square } from 'lucide-react';
 import { MissionPanel } from './components/MissionPanel';
@@ -11,7 +13,7 @@ import { appendFix, elapsedMs, emptyTrack, startTrack, stopTrack, type Track } f
 import { prepareMission, rehearsalSpeedKt, useRehearsal, type Mission } from './utils/mission';
 import { MapDisplay } from './components/MapDisplay';
 import { TopSystemBar } from './components/TopSystemBar';
-import { LeftSidebar } from './components/LeftSidebar';
+import { LeftSidebar, VersionPanel } from './components/LeftSidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { DocumentViewer } from './components/DocumentViewer';
 import { OwnshipPanel, PositionFields, TargetPanel } from './components/InfoPanels';
@@ -214,6 +216,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       // The route editor already reports unavailable local storage.
     }
   }, [routeId]);
+  const [versions,setVersions]=useState(false);
   const [routesOpen, setRoutesOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [directTo, setDirectTo] = useState<DirectTo | null>(null);
@@ -506,7 +509,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   }
 
   useEffect(() => {
-    if (rehearsing || centerMenuOpen) return;
+    if (rehearsing || centerMenuOpen || openDoc) return;
+    if(versions){
+      const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setVersions(false)};
+      window.addEventListener('keydown',close);
+      return ()=>window.removeEventListener('keydown',close);
+    }
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.shiftKey && e.key === 'F10' && !commandPaletteOpen) {
         e.preventDefault();
@@ -537,7 +545,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [commandPaletteOpen, movingWaypointId, focusId, rehearsing, centerMenuOpen, navOpen, missionOpen, routesOpen]);
+  }, [versions,openDoc,commandPaletteOpen, movingWaypointId, focusId, rehearsing, centerMenuOpen, navOpen, missionOpen, routesOpen]);
 
   const centerPosition = ({ x: lat, y: lon }: { x: number; y: number }) => {
     setFocusId(null);
@@ -582,11 +590,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   };
 
   return (
-    <div
+    <Workspace
       className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
-      data-theme={theme}
+      data-theme={theme} split={missionOpen||routesOpen} full={!!openDoc||versions}
       style={{ '--ui-scale': prototypeSettings.uiScale } as any}
     >
+      <div className="map-workspace">
       <div
         className="absolute inset-0 transition-opacity duration-500"
         style={{ opacity: prototypeSettings.mapDim }}
@@ -601,7 +610,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             ownship={ownship} origin={origin} entities={frame ? displayEntities.filter(isSurfaceTrack) : displayEntities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
             waypoints={frame ? waypoints.filter(point => routeLabels.has(point.id) || point.provenance === 'received') : waypoints}
             real={real} streets={streets} gpsFix={real ? gps.fix : undefined} fresh={gps.live} trail={trail} onMapStatus={setMapStatus}
-            onHook={id => { setHookId(id); setInspection(null); setMissionOpen(false); setNavOpen(false); }}
+            onHook={id => { setHookId(id); if(id) setInspection(null); }}
             onOwnshipTap={toggleDeclutter}
             centerMenuOpen={centerMenuOpen}
             onCloseCenterMenu={() => setCenterMenuOpen(false)}
@@ -629,7 +638,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
               ? mapOffset(stabMode === StabMode.GND && groundAnchor ? groundAnchor : ownship.position, focusedContact.position)
               : panOffset}
             onPan={focusedContact ? keepFocus : handleManualPan}
-            selectedEntityId={selectedEntityId} onSelectEntity={frame ? keepFocus : inspectEntity}
+            selectedEntityId={selectedEntityId} onSelectEntity={frame ? keepFocus : id=>{if(id)inspectEntity(id)}}
             gestureSettings={prototypeSettings}
             setGestureSettings={setPrototypeSettings}
             onMapDrop={frame ? undefined : handleDropCommand}
@@ -656,9 +665,9 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         </div>
       </> : <>
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top left' }} className="absolute inset-0 pointer-events-none">
-          <LeftSidebar
+          <LeftSidebar onVersions={()=>setVersions(true)}
             mapMode={mapMode} setMapMode={orient} systems={systems} toggleSystem={toggleSystem}
-            isOpen={sidebarOpen} onToggle={() => { setNavOpen(false); setMissionOpen(false); setSidebarOpen(!sidebarOpen); }}
+            isOpen={sidebarOpen} onToggle={() => { setNavOpen(false); setSidebarOpen(!sidebarOpen); }}
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
             onOpenRoutes={openRoutes}
             stabMode={stabMode} onLocate={toggleStab} streets={streets} theme={theme} onTheme={setTheme}
@@ -703,19 +712,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           />
         </div>
 
-        {missionOpen && <ActivityPanel mode={ownshipNavMode} track={track} elapsed={elapsed}
-          storageFailed={storageFailed} points={localWaypoints} ready={canMark}
-          onStart={() => {
-            if (!canMark) return;
-            const now = Date.now();
-            setClock(now);
-            setTrack(startTrack(track, currentPoint(), now));
-            setMissionOpen(false);
-          }}
-          onStop={phase => setTrack(stopTrack(track, phase, Date.now()))}
-          onClear={() => setTrack(emptyTrack)}
-          onView={id => inspectEntity(id)} onMark={markPosition}
-          onClose={() => setMissionOpen(false)} onRoutes={openRoutes} />}
       </>}
 
       {origin && scale && <div className="map-scale" style={{ width: scale / metersPerPixel }}>
@@ -770,10 +766,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           onFocus={() => handleContactAction(selectedSurfaceTrack.id, 'focus')}
           onHide={() => handleContactAction(selectedSurfaceTrack.id, 'hide')} />
       )}
-      {routesOpen && <RoutePanel live={real} routes={routes} selected={route} waypoints={availableStops}
-        objects={displayEntities} onAdd={id => addStop(ownship.position, id, true)}
-        plan={plan} onSample={loadSample} onStart={startRehearsal} storageFailed={storageFailed} onSelect={setRouteId}
-        onSave={saveRoutes} onClose={() => setRoutesOpen(false)} />}
       {directTo && destination && !missionOpen && !navOpen && !routesOpen && !inspection &&
         <section className="direct-strip" aria-label="Direct-To">
           <button aria-label="Cancel Direct-To" title="Cancel Direct-To" onClick={() => {
@@ -784,28 +776,46 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           </button>
         </section>}
       {entityInspection && selectedEntity && !selectedSurfaceTrack && (
-        <SigmaPanel title={selectedEntity.label} className="map-inspector">
+        <Toolbox onClose={() => setInspection(null)} title={selectedEntity.label}>
           <span className="mission-kicker">Simulated · {selectedEntity.type}</span>
           <PositionFields position={selectedEntity.position} />
           <div className="flex gap-2">
             <SigmaButton onClick={() => addStop(selectedEntity.position, selectedEntity.id)}>Add to route</SigmaButton>
             <SigmaButton disabled={!canMark} onClick={() => handleDirectTo(selectedEntity.id)}>Direct-To</SigmaButton>
-            <SigmaButton onClick={() => setInspection(null)}>Close</SigmaButton>
+
           </div>
-        </SigmaPanel>
+        </Toolbox>
       )}
       {inspection && 'position' in inspection && (
-        <SigmaPanel title="Map position" className="map-inspector">
+        <Toolbox onClose={() => setInspection(null)} tapOut title="Map position">
           <PositionFields position={inspection.position} />
-          <SigmaButton onClick={() => setInspection(null)}>Close</SigmaButton>
-        </SigmaPanel>
+
+        </Toolbox>
       )}
+      </div>
+        {missionOpen && <ActivityPanel mode={ownshipNavMode} track={track} elapsed={elapsed}
+          storageFailed={storageFailed} points={localWaypoints} ready={canMark}
+          onStart={() => {
+            if (!canMark) return;
+            const now = Date.now();
+            setClock(now);
+            setTrack(startTrack(track, currentPoint(), now));
+            setMissionOpen(false);
+          }}
+          onStop={phase => setTrack(stopTrack(track, phase, Date.now()))}
+          onClear={() => setTrack(emptyTrack)}
+          onView={id => inspectEntity(id)} onMark={markPosition}
+          onClose={() => setMissionOpen(false)} onRoutes={openRoutes} />}
+      {routesOpen && <RoutePanel live={real} routes={routes} selected={route} waypoints={availableStops}
+        objects={displayEntities} onAdd={id => addStop(ownship.position, id, true)}
+        plan={plan} onSample={loadSample} onStart={startRehearsal} storageFailed={storageFailed} onSelect={setRouteId}
+        onSave={saveRoutes} onClose={() => setRoutesOpen(false)} />}
+      {versions && <VersionPanel onClose={()=>setVersions(false)}/>}
       {openDoc && (
         <DocumentViewer filename={openDoc} onClose={() => setOpenDoc(null)} uiScale={prototypeSettings.uiScale} />
       )}
 
-      {/* Global vignette shadow removed */}
-    </div>
+    </Workspace>
   );
 };
 

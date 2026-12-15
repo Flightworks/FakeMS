@@ -1,3 +1,5 @@
+import { Toolbox } from '../hmi/ui/Toolbox';
+import { TouchKey, InputField, Segments, KeyGroup } from '../hmi/ui/Controls';
 import React, { useEffect, useState } from 'react';
 import { SigmaButton } from '@flightworks/sigma-ui';
 import { X } from 'lucide-react';
@@ -104,30 +106,10 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
   const spdIndicator = Math.abs(targetSpd - actualSpd) < 1 ? '—' : targetSpd > actualSpd ? '▲' : '▼';
 
   return (
-    <div role="region" aria-label={navMode === NavMode.SIM ? 'Simulation settings' : 'Location settings'} className="flex max-h-[calc(100dvh-6.5rem)] w-64 flex-col gap-3 overflow-y-auto bg-slate-900 border border-slate-600 rounded-lg p-4 shadow-xl pointer-events-auto">
-      <div className="flex items-center justify-between">
-        <span className="text-white font-bold text-sm uppercase">{navMode === NavMode.SIM ? 'Sim Toolbox' : 'Device location'}</span>
-        <button type="button" aria-label="Close navigation" onClick={onClose} className="flex min-h-11 min-w-11 items-center justify-center text-slate-400 hover:text-white transition-colors"><X size={16}/></button>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span className="text-slate-300 text-xs font-bold uppercase">Mode:</span>
-        <div className="flex bg-slate-800 rounded p-1 border border-slate-700">
-          <button
-            type="button"
-            className={`min-h-11 px-3 text-xs font-bold rounded disabled:opacity-40 ${navMode === NavMode.REAL ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:bg-slate-700'}`}
-            aria-pressed={navMode === NavMode.REAL}
-            onClick={(e) => { e.stopPropagation(); setNavMode(NavMode.REAL); }}
-          >REAL</button>
-          <button
-            type="button"
-            className={`min-h-11 px-3 text-xs font-bold rounded ${navMode === NavMode.SIM ? 'bg-amber-600 text-white' : 'text-slate-400 hover:bg-slate-700'}`}
-            onClick={(e) => { e.stopPropagation(); setNavMode(NavMode.SIM); }}
-            aria-pressed={navMode === NavMode.SIM}
-          >SIM</button>
-        </div>
-      </div>
-
+    <Toolbox onClose={onClose} closeLabel="Close navigation" name={navMode===NavMode.SIM?'Simulation settings':'Location settings'}
+      title={navMode===NavMode.SIM?'Sim Toolbox':'Device location'}>
+      <div className="nav-fields">
+      <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
       {navMode === NavMode.REAL ? <>
         <p role="status" className="text-sm text-slate-100">{gps?.status}</p>
         <p className="text-xs text-slate-300">Device location stays on this device. Street map requests reveal the viewed area to OpenStreetMap.</p>
@@ -145,12 +127,8 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
             <span className={`ml-1 ${ownship.continuousTurn ? 'text-emerald-400' : Math.abs(hdgDiff) < 1 ? 'text-slate-500' : 'text-amber-400'}`}>{turnIndicator}</span>
           </span>
         </div>
-        <input
-          value={tempHdg}
-          onChange={e => setTempHdg(e.target.value)}
-          className="min-h-12 w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm disabled:opacity-50"
-          type="number" min="0" max="359"
-          disabled={navMode !== NavMode.SIM}
+        <InputField type="number" label="Heading" unit="°T" layout="inline" value={tempHdg} applied={String(targetHdg)}
+          onDraft={setTempHdg} error={!tempHdg.trim()||+tempHdg<0||+tempHdg>=360?'Check heading':undefined}
         />
         <div className="flex gap-1 mt-0.5">
           {[{label: '+90', delta: 90}, {label: '+180', delta: 180}, {label: 'RCPL', delta: 180}].map(p => (
@@ -199,40 +177,32 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <span className="text-slate-400 text-[10px] font-bold uppercase">Target Speed (KTS)</span>
+          <span className="text-slate-400 text-[10px] font-bold uppercase">Target speed</span>
           <span className="text-[10px] font-mono">
             <span className="text-slate-500">{actualSpd}kt →</span>
             <span className={`ml-1 ${Math.abs(targetSpd - actualSpd) < 1 ? 'text-slate-500' : 'text-blue-400'}`}>{spdIndicator}</span>
           </span>
         </div>
-        <input
-          value={tempSpd}
-          onChange={e => setTempSpd(e.target.value)}
-          className="min-h-12 w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm disabled:opacity-50"
-          type="number"
-          disabled={navMode !== NavMode.SIM}
+        <InputField type="number" label="Speed" unit="kt" layout="inline" value={tempSpd} applied={String(targetSpd)}
+          onDraft={setTempSpd} error={!tempSpd.trim()||+tempSpd<0?'Check speed':undefined}
         />
       </div>
 
       <div className="flex flex-col gap-1">
-        <span className="text-slate-400 text-[10px] font-bold uppercase">Turn Rate (°/S)</span>
-        <input
-          value={tempTrn}
-          onChange={e => setTempTrn(e.target.value)}
-          className="min-h-12 w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm disabled:opacity-50"
-          type="number"
-          disabled={navMode !== NavMode.SIM}
+
+        <InputField type="number" label="Turn rate" unit="°/s" layout="inline" value={tempTrn} applied={String(ownship.turnRate??3)}
+          onDraft={setTempTrn} error={!tempTrn.trim()||+tempTrn<=0?'Check turn rate':undefined}
         />
       </div>
 
       {!valid && <p role="alert" className="text-sm text-amber-300">Use heading 0–359°, nonnegative speed and a positive turn rate.</p>}
-      <button
-        onClick={applyParams}
-        className="min-h-11 w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded font-bold text-xs text-white transition-colors uppercase tracking-wider"
-        disabled={!valid}
-      >Apply All</button>
+      <div className="actions">
+        <SigmaButton tone="primary" onClick={applyParams} disabled={!valid}>Apply All</SigmaButton>
+        <SigmaButton onClick={()=>{setTempHdg(String(targetHdg));setTempSpd(String(targetSpd));setTempTrn(String(ownship.turnRate??3));}}>Cancel</SigmaButton>
+      </div>
       </>}
-    </div>
+      </div>
+    </Toolbox>
   );
 };
 
@@ -241,24 +211,17 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
   mirror, onMirror, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   return <div className="system-bar">
-    <div role="group" aria-label="Permanent Widgets" className="permanent-widgets">
+    <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
       <ClockWidget />
-      <SigmaButton className="pw" aria-expanded={!!navOpen} data-tone={simulated || !gps?.live ? 'amber' : 'green'}
+      <TouchKey label="NAV" subLabel={focusLabel?'FOCUS':simulated?'SIM':'REAL'} format="wide"  className="pw" aria-expanded={!!navOpen} data-tone={simulated || !gps?.live ? 'amber' : 'green'}
         aria-label={focusLabel ? `NAV Focus ${focusLabel}. Exit focus` : undefined}
-        onClick={focusLabel ? onExitFocus : onNav}>
-        <span>NAV</span>
-        <strong>{focusLabel ? 'FOCUS' : simulated ? 'SIM' : 'REAL'}</strong>
-      </SigmaButton>
-      <SigmaButton className="pw" aria-expanded={!!missionOpen} data-tone={missionLabel === 'Idle' ? 'neutral' : 'green'}
-        onClick={onMission}>
-        <span>Mission</span><strong>{missionLabel}</strong>
-      </SigmaButton>
+        onClick={focusLabel ? onExitFocus : onNav} />
+      <TouchKey label="Mission" subLabel={missionLabel} format="wide" className="pw" aria-expanded={!!missionOpen} data-tone={missionLabel === 'Idle' ? 'neutral' : 'green'}
+        onClick={onMission} />
       {layers && (['radar','ais'] as const).map(key =>
-        <SigmaButton key={key} className="pw" aria-pressed={layers[key]} data-tone={layers[key] ? 'green' : 'neutral'}
-          onClick={() => toggleLayer(key)}>
-          <span>{key.toUpperCase()}</span><strong>{layers[key] ? 'ON' : 'OFF'}</strong>
-        </SigmaButton>)}
-    </div>
+        <TouchKey label={key.toUpperCase()} subLabel={layers[key]?'ON':'OFF'} format="wide" key={key} className="pw" aria-pressed={layers[key]} data-tone={layers[key] ? 'green' : 'neutral'}
+          onClick={() => toggleLayer(key)} />)}
+    </KeyGroup>
     {navOpen && <div className="nav-tools">
       <NavigationTools mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
     </div>}

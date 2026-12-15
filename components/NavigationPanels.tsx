@@ -1,5 +1,6 @@
+import { Toolbox } from '../hmi/ui/Toolbox';
 import { useEffect, useState } from 'react';
-import { SigmaButton, SigmaPanel, SigmaSelect } from '@flightworks/sigma-ui';
+import { SigmaButton, SigmaSelect } from '@flightworks/sigma-ui';
 import type { SurfaceClassification, SurfaceTrack } from '../utils/surfaceTracks';
 import { PositionFields } from './InfoPanels';
 
@@ -23,7 +24,7 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onAdd, o
   const observed = Date.parse(track.observedAt ?? '');
   const age = Number.isFinite(observed) ? Math.max(0, Math.floor((now - observed) / 1000)) : null;
   return (
-    <SigmaPanel title={`${track.metadata?.sensor ?? 'Surface'} track ${track.trackNumber}`} className="map-inspector">
+    <Toolbox onClose={onClose} title={`${track.metadata?.sensor ?? 'Surface'} track ${track.trackNumber}`}>
       <p className="mb-2 text-sm text-slate-300 capitalize">{track.classification} · {track.received ? 'Received synthetic · Read-only' : 'Simulated'}</p>
       <PositionFields position={track.position} />
       <p className="mb-3 font-mono text-sm">
@@ -41,8 +42,8 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onAdd, o
         <SigmaButton onClick={onAdd}>Add to route</SigmaButton>
         <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>
         <SigmaButton onClick={onHide}>Hide track</SigmaButton>
-        <SigmaButton onClick={onClose}>Close</SigmaButton>
+
       </div>
-    </SigmaPanel>
+    </Toolbox>
   );
 }

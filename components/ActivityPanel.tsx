@@ -1,5 +1,7 @@
+import {ControlPanel} from '../hmi/ui/Layout';
+import { Collection } from '../hmi/ui/Collection';
 import { useState } from 'react';
-import { SigmaButton, SigmaPanel, SigmaStatus } from '@flightworks/sigma-ui';
+import { SigmaButton, SigmaStatus } from '@flightworks/sigma-ui';
 import { Download, MapPin, Pause, Play, Square, X } from 'lucide-react';
 import { NavMode } from '../types';
 import { exportGpx, type Track } from '../utils/track';
@@ -28,8 +30,7 @@ export function ActivityPanel({ track, elapsed, mode, ready, onClose, onStart, o
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
 
-  return <SigmaPanel title="Mission" className="map-inspector activity-panel">
-    <SigmaButton className="absolute right-2 top-2" aria-label="Close mission" onClick={onClose}><X size={18} /></SigmaButton>
+  return <ControlPanel title="Mission" className="activity-panel" onClose={onClose} closeLabel="Close mission">
     <div className="mission-brief">
       <span className="mission-kicker">{mode === NavMode.SIM ? 'Simulation' : 'Device GPS'} · {phase}</span>
       <p className="font-mono text-lg my-2">{trackTime(elapsed)} · {(track.meters / 1852).toFixed(2)} NM</p>
@@ -57,7 +58,10 @@ export function ActivityPanel({ track, elapsed, mode, ready, onClose, onStart, o
     <h3 className="mt-4 mb-2 mission-kicker">Saved waypoints · {points.length}</h3>
     {storageFailed && <SigmaStatus level="warning">Storage unavailable. Points are temporary.</SigmaStatus>}
     {!points.length && <p className="text-sm text-slate-300">Mark your position or hold a location on the map.</p>}
-    <div className="grid gap-1">{[...points].reverse().map(point =>
-      <SigmaButton key={point.id} onClick={() => onView(point.id)}>{point.label}</SigmaButton>)}</div>
-  </SigmaPanel>;
+    {points.length>0&&<Collection items={[...points].reverse()} idOf={p=>p.id}
+      columns={[{label:'Name',value:p=>p.label},
+        {label:'Lat °',numeric:true,value:p=>p.position.lat,render:p=>p.position.lat.toFixed(5)},
+        {label:'Lon °',numeric:true,value:p=>p.position.lon,render:p=>p.position.lon.toFixed(5)}]}
+      onActivate={p=>onView(p.id)}/>}
+  </ControlPanel>;
 }

@@ -67,3 +67,5 @@ The codes and colors are experimental FakeMS display conventions. See the [SIGMA
 ## Scratchpad
 
 Open **FIND** or press Ctrl+K. Search for a waypoint, enter coordinates or type a command. Choose a result with Enter, tap or swipe. See the [Scratchpad guide](05-scratchpad-guide.md).
+
+[HMI review and catalogue](07-hmi.md)

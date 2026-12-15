@@ -44,7 +44,7 @@ The surface layer is opt-in. The primary control is the **AIS** Permanent Widget
 
 The profile uses a 12 CSS px square inside a 48 CSS px marker, a vector of 1.5 CSS px/kt measured from the square's edge, and 10 CSS px labels. At 28 kt the vector is 42 CSS px. The suggested 1 cm per 10 kt is about 106 CSS px at that speed on the 96 CSS px per inch scale, which leaves the phone-width map used in the check. The shorter scale is the one kept for this release. Physical length still depends on the hardware. Vector length is screen space, not a geographic prediction horizon.
 
-Interactive controls follow the Sigma HMI-03 floor of 44 CSS px. The older FakeMS demonstrator note of 48×48 CSS px is not the button floor anymore. Sigma text fields stay 48 CSS px tall, which is above that floor. Quick Access Keys remain 64 CSS px. The pie-menu center dismiss control is 40 CSS px inside `sigma-ui` and is below the floor. That size belongs to the SDK, not to a FakeMS override.
+Interactive controls follow the Sigma HMI-03 floor of 44 CSS px. The older FakeMS demonstrator note of 48×48 CSS px is not the button floor anymore. Sigma text fields stay 48 CSS px tall, which is above that floor. Quick Access Keys remain 64 CSS px. The current sigma-ui 0.2.3 stylesheet provides a minimum 44 CSS px center dismiss control.
 
 ### Prototype validation
 
