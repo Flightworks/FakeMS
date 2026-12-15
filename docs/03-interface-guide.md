@@ -2,6 +2,11 @@
 
 ## Moving map
 
+Hold two fingers still on clear map for 450 ms to measure NM and true bearings in both directions. Move either finger to adjust, lift to clear. Start moving immediately to pinch. The demonstration uses a spherical approximation and is unsuitable for safety-critical navigation.
+
+Drag an inspector by its header. Mission and Routes resize the workspace. Use × to close a panel. Open VER → HMI catalogue to explore the controls.
+
+
 The **Permanent Widgets (PWs)** are **NAV**, **Mission**, **RADAR** and **AIS**. The clock reads UTC. Use NAV to switch between device location and simulation. The left menu opens the **Quick Access Keys (QAKs)**. Tap the compass next to it to change orientation.
 
 Both modes use **MAP, STAB, MARK, FIND, ROUTES** and **VER**. Open **MAP** to toggle **STREETS** or choose **NIGHT**, **SLATE** or **DAY**. Pinch or use the wheel to zoom. REAL waits for the first device fix. Switching to SIM starts a synthetic aircraft at the latest available fix. Use the NAV panel to fly a continuous left or right turn.

@@ -1,6 +1,12 @@
 # Changelog
  
  All notable changes to this project will be documented in this file.
+## [1.7.0] - Review candidate
+
+- Unify keys, field states and inspectors. Move NAV by its header. Mission and Routes share space with the map.
+- Open VER → HMI catalogue to try the component states.
+- Hold two fingers on the map for 450 ms to measure distance and true bearings. Lift either finger to clear.
+
  
 ## [1.6.1] - 2026-12-13
 

@@ -1,3 +1,5 @@
+import {Ruler} from "../hmi/map/measurement/Ruler";
+import {distanceBetween,bearingBetween} from "../utils/geo";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Circle, CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
@@ -384,6 +386,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         || (event.target instanceof Element && event.target.closest('.custom-entity-icon'))) return;
       releasePoint.current = { x: event.clientX, y: event.clientY };
     }}>
+      <Ruler viewport={viewportRef} project={positionAt} geo={{distance:distanceBetween,bearing:bearingBetween}}/>
       {centerMenuOpen && <PositionedPieMenu x={(viewportRef.current?.clientWidth || innerWidth) / 2} y={(viewportRef.current?.clientHeight || innerHeight) / 2}
         title="MAP ACTION" keyboardNavigation onClose={onCloseCenterMenu}
         hapticEnabled={gestureSettings.hapticEnabled} glowIntensity={gestureSettings.glowIntensity}

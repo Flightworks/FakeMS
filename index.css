@@ -260,3 +260,8 @@
 .leg-info strong { font-size:13px; }
 .leg-info small { font:11px/1.5 var(--sigma-mono); color:#adc3d6; }
 @media(prefers-reduced-motion:reduce){.route-list li {transition:none}}
+.map-ruler {
+  position:absolute; inset:0; z-index:20; pointer-events:none; overflow:hidden;
+  fill:white; stroke:#07111d; paint-order:stroke fill; stroke-linejoin:round;
+  font-family:var(--sigma-mono);font-weight:700;
+}

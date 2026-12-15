@@ -32,3 +32,30 @@ FakeMS keeps labels, QAK/PW placement, themes, action catalogues, domain validat
 - Preserve existing tap threshold 300 ms, hold indicator 250 ms, menu hold 1000 ms, map drag beyond 10 CSS px, optional haptics, and Scratchpad right swipe on release beyond 100 px within 32 px vertical drift. Scroll content independently of headers and grips. Do not replay synthetic mouse clicks.
 
 Keep the map scale, distance rings, route progress and status legends in context. Defer stand-alone gauges, sparklines, time charts, timeline, custom keypad, persistent notification history and new undo operations until real consumers and data policies exist. No additional application or Bootstrap lot is needed. A future Sigma example should replay catalogue fixtures against the versioned packages before deleting local adapters.
+
+## Two-finger measurement
+
+[FakeMS #42](https://github.com/Flightworks/FakeMS/issues/42) · [Sigma #24](https://github.com/Flightworks/Sigma/issues/24)
+
+Place two fingers on clear map within 250 ms, then hold for 450 ms. Move either endpoint. Lift either finger to dismiss. A movement of more than 10 CSS px per contact or a separation change over 10 px before activation yields to Leaflet. These initial thresholds are tunable in the gesture adapter. Marker presses, controls, waypoint placement and open radial menus are excluded. Cancellation, focus loss and extra contacts end the reading. No points are saved or transmitted.
+
+Proposed sigma-map interfaces, to be reviewed after acceptance:
+
+- Bind listenForMeasurement to a viewport and a pair-change callback with configurable delay, tolerance and contact gap. Preserve Leaflet start/end. Hold touch moves in capture until the pair commits to measurement or navigation. Use pointer identities throughout.
+- Supply project(clientX, clientY) via mapPositionAtClientPoint. Invert the live CSS rotation before Leaflet unprojection, use the actual pane for drawing, and refresh while following a moving origin.
+- Pass distance and bearing callbacks. The demo uses a sphere with WGS84 equatorial radius 6,378,137 m, haversine distance and two independent great-circle initial azimuths. This differs from an ellipsoidal inverse. For example one degree of latitude from the equator is about 111,319 m here versus 110,574 m on the ellipsoid. One NM is 1,852 m. Undefined courses are dashes. This is not certified navigation.
+- Supply formatMeasurement separately from layout and SVG. Reversing the reading axis also swaps the directional labels. Tick marks are equal screen subdivisions, never a calibrated scale. Move the labels away from the contact areas and pane edges. Sigma UI contributes typography and contrast only.
+
+## Visual review
+
+These Chromium captures use simulation and the bundled overview. The [six-second demonstration](review/measurement.mp4) assembles sampled browser frames at 10 fps. Timing is illustrative.
+
+| Scenario | 1.6.1 | 1.7.0 candidate |
+| --- | --- | --- |
+| Keys | [Before](review/before-keys.png) | [After](review/after-keys.png) |
+| Navigation | [Before](review/before-nav.png) | [After](review/after-nav.png) |
+| Routes | [Before](review/before-routes.png) | [After](review/after-routes.png) |
+
+[Reordering](review/after-steps.png) · [Field catalogue](review/after-catalog.png) · [Night](review/ruler-night.png) · [Slate](review/ruler-slate.png) · [Day](review/ruler-day.png)
+
+On touch hardware verify slow pinches, deliberate holds, both orders of finger release, short and nearly vertical spans, moving Heading-Up, viewport changes and recovery after interruption. Record device and test conditions, false activations and missed pinches. Owner acceptance remains open.
