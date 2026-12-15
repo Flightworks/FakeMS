@@ -98,6 +98,24 @@ function DismissMenu({ close }: { close: () => void }) {
   return null;
 }
 
+// A touch release can replace the menu with a panel before the browser
+// synthesizes click. Never deliver that click to a newly mounted control.
+function consumeMenuClick(event: React.PointerEvent) {
+  if (event.pointerType !== 'touch') return;
+  const controller = new AbortController();
+  const options = {capture:true, signal:controller.signal};
+  const clear = () => controller.abort();
+  window.addEventListener('pointerdown', clear, options);
+  window.addEventListener('click', click => {
+    if (click.detail && Math.hypot(click.clientX-event.clientX,click.clientY-event.clientY)<16) {
+      click.preventDefault();
+      click.stopImmediatePropagation();
+    }
+    clear();
+  }, options);
+  window.setTimeout(clear, 600);
+}
+
 function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   useLayoutEffect(() => { hook?.(); }, []);
   // The SDK fans the sectors toward the upper left and puts the title above them.
@@ -128,7 +146,7 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
         event.preventDefault();
         props.onClose();
       }}
-      onPointerUpCapture={ignoreOpeningRelease} onClickCapture={ignoreOpeningRelease}>
+      onPointerUpCapture={event=>{consumeMenuClick(event);ignoreOpeningRelease(event)}} onClickCapture={ignoreOpeningRelease}>
       <PieMenu {...props} x={x} y={y} />
     </div>,
     document.body,
