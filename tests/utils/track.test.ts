@@ -12,13 +12,14 @@ it('drops a fix that has no usable time or accuracy and withholds course at zero
   expect(readFix(raw)?.altitude).toBe(0);
   const unknownSpeed = readFix({ ...raw, coords: { ...raw.coords, speed: null, heading: 12 } });
   expect(unknownSpeed?.speed).toBeUndefined();
-  expect(unknownSpeed?.course).toBe(12);
+  expect(unknownSpeed?.course).toBeUndefined();
   expect(readFix({ ...raw, coords: { ...raw.coords, speed: 1, heading: 360 } })?.course).toBeUndefined();
 });
 
 it('rejects invalid coordinates and converts GPS units without inventing motion', () => {
   const raw = { coords: { latitude: 0, longitude: 0, accuracy: 6, speed: 0, heading: 150, altitude: null }, timestamp: 2000 } as GeolocationPosition;
   expect(readFix(raw)).toMatchObject({ speed: 0, course: undefined, altitude: undefined });
+  expect(readFix({ ...raw, coords: { ...raw.coords, speed: null } })?.course).toBeUndefined();
   expect(readFix({ ...raw, coords: { ...raw.coords, latitude: 91 } })).toBeNull();
   const point = readFix({ ...raw, coords: { ...raw.coords, speed: 1.852, altitude: 30.48 } });
   expect(point.speed).toBeCloseTo(3.6);

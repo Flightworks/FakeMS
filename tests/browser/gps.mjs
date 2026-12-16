@@ -144,6 +144,36 @@ test('denial, retry, stale and late callbacks keep REAL data separate from SIM',
   await expect(page.locator('[data-entity-id^="wp-"]')).toHaveCount(1);
 });
 
+test('fixes without device speed or heading still move ownship and fill COG and GS', async t => {
+  const { page, url, status, marker } = await setup(t);
+  await page.addInitScript(() => {
+    let current = null;
+    window.watches = [];
+    navigator.geolocation.watchPosition = (ok, fail, options) => {
+      const id = window.watches.push({ ok, fail, options, cleared: false }) - 1;
+      current = window.watches[id];
+      if (!id) ok({ timestamp: Date.now(), coords: {
+        latitude: 48.39, longitude: -4.49, accuracy: 5, speed: null, heading: null, altitude: null,
+      } });
+      return id;
+    };
+    navigator.geolocation.clearWatch = id => { if (window.watches[id]) window.watches[id].cleared = true; };
+    window.moveTo = latitude => current.ok({ timestamp: Date.now(), coords: {
+      latitude, longitude: -4.49, accuracy: 5, speed: null, heading: null, altitude: null,
+    } });
+  });
+  await page.goto(url);
+  await expect(status).toContainText('48.39000°, -4.49000°');
+  await expect(status).toContainText('COG —');
+  await expect(status).toContainText('GS —');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.moveTo(48.392));
+  await expect(status).toContainText('48.39200°, -4.49000°');
+  await expect(status).toContainText('COG 000°T');
+  await expect(status).toContainText(/GS [1-9]\d* kt/);
+  await expect(marker).toBeVisible();
+});
+
 test('ownship tap, hold, ghost clearance and handover to a constant turn', async t => {
   const { page, url, button, status, marker } = await setup(t);
   await page.goto(url);

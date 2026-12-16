@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { OwnshipPanel, TargetPanel } from '../../components/InfoPanels';
 import { Entity, PrototypeSettings, EntityType } from '../../types';
+import type { useGps } from '../../utils/useGps';
 
 // Mock Lucide icons
 vi.mock('lucide-react', () => ({
@@ -88,6 +89,36 @@ describe('InfoPanels Components', () => {
 
       expect(screen.queryByText(/HDG/)).not.toBeInTheDocument();
       expect(screen.getByText('OWNSHIP')).toBeInTheDocument();
+    });
+
+    it('shows ground track and speed only while the fix is live and the values exist', () => {
+      const gps = {
+        fix: { position: mockOwnship.position, time: 1, accuracy: 6, speed: 0 },
+        live: true, status: 'GPS connected', age: 1, retry: () => {},
+      } as ReturnType<typeof useGps>;
+      const { rerender } = render(
+        <OwnshipPanel ownship={{ ...mockOwnship, heading: undefined, speed: 0 }}
+          origin={mockOwnship.position} prototypeSettings={defaultSettings} gps={gps} />
+      );
+      const box = screen.getByLabelText('Ownship');
+      expect(box).toHaveTextContent('COG —');
+      expect(box).toHaveTextContent('GS 0');
+
+      rerender(
+        <OwnshipPanel ownship={{ ...mockOwnship, heading: undefined, speed: undefined }}
+          origin={mockOwnship.position} prototypeSettings={defaultSettings} gps={gps} />
+      );
+      expect(screen.getByLabelText('Ownship')).toHaveTextContent('GS —');
+
+      rerender(
+        <OwnshipPanel ownship={{ ...mockOwnship, heading: 90, speed: 40 }}
+          origin={mockOwnship.position} prototypeSettings={defaultSettings}
+          gps={{ ...gps, live: false, status: 'GPS stale' }} />
+      );
+      const stale = screen.getByLabelText('Ownship');
+      expect(stale).toHaveTextContent('GPS stale');
+      expect(stale).toHaveTextContent('COG —');
+      expect(stale).toHaveTextContent('GS —');
     });
   });
 
