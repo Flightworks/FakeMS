@@ -33,4 +33,28 @@ describe('TopSystemBar Component', () => {
     expect(mockProps.onNav).toHaveBeenCalledOnce();
     expect(mockProps.onMission).toHaveBeenCalledOnce();
   });
+
+  it('switches REAL and SIM from the open navigation tools and leaves AIS off until asked', () => {
+    const setNavMode = vi.fn();
+    const toggleLayer = vi.fn();
+    const gps = { fix: null, live: false, status: 'Acquiring GPS…', age: null, retry: vi.fn() };
+    const { rerender } = render(<TopSystemBar {...mockProps} navOpen setNavMode={setNavMode} gps={gps}
+      layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />);
+    expect(screen.getByRole('region', { name: 'Location settings' })).toBeInTheDocument();
+    expect(screen.queryByText('Target Heading (°T)')).not.toBeInTheDocument();
+    const ais = screen.getByRole('button', { name: /AIS/ });
+    expect(ais).toHaveAttribute('aria-pressed', 'false');
+    expect(ais).toHaveTextContent('OFF');
+    fireEvent.click(ais);
+    expect(toggleLayer).toHaveBeenCalledWith('ais');
+
+    fireEvent.click(screen.getByRole('button', { name: 'SIM' }));
+    expect(setNavMode).toHaveBeenCalledWith(NavMode.SIM);
+    rerender(<TopSystemBar {...mockProps} navOpen navMode={NavMode.SIM} setNavMode={setNavMode} gps={gps}
+      layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />);
+    expect(screen.getByRole('region', { name: 'Simulation settings' })).toBeInTheDocument();
+    expect(screen.getByText('Target Heading (°T)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'REAL' }));
+    expect(setNavMode).toHaveBeenCalledWith(NavMode.REAL);
+  });
 });
