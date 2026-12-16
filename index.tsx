@@ -5,6 +5,7 @@ import '@flightworks/sigma-map/style.css';
 import '@flightworks/sigma-command/style.css';
 import './index.css';
 import App from './App';
+import TrackSymbolPreview from './components/TrackSymbolPreview';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(error => {
@@ -20,6 +21,6 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <App />
+    {new URLSearchParams(location.search).get('symbols') === 'catalog' ? <TrackSymbolPreview /> : <App />}
   </React.StrictMode>
 );

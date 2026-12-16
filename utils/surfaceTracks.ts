@@ -21,6 +21,10 @@ export interface SurfaceTrack extends Entity {
   received?: true;
   speedAvailable?: boolean;
   courseAvailable?: boolean;
+  /** UCI `Identity.Environment` value when the message carried one agreed value. Presentation only. */
+  environment?: string;
+  /** UCI `EntityStatus` as published. Presentation only. */
+  entityStatus?: string;
 }
 
 export function isSurfaceTrack(entity: Entity): entity is SurfaceTrack {
@@ -131,10 +135,12 @@ export function createSurfaceFixtureMessage(track: SurfaceTrack, timestamp: stri
 }
 
 function surfaceTrackDisplay({ Entity }: UciSurfaceTrackMessage) {
-  const { EntityID, Kinematics } = Entity.MessageData;
+  const { EntityID, Kinematics, Identity, EntityStatus } = Entity.MessageData;
   const { speedKt, courseDeg } = surfaceDisplayMotion(Kinematics.Velocity);
   const speed = Math.round((speedKt ?? NaN) * 10) / 10;
   const speedAvailable = Number.isFinite(speed);
+  const environments = Identity.Environment.map(item => item.Environment);
+  const environment = environments.every(value => value === environments[0]) ? environments[0] : environments.join('+');
   return {
     label: EntityID.DescriptiveLabel ?? EntityID.UUID,
     position: geographicDisplayPosition(Kinematics.Position.FixedPositionType.FixedPoint),
@@ -143,6 +149,8 @@ function surfaceTrackDisplay({ Entity }: UciSurfaceTrackMessage) {
     observedAt: Kinematics.KinematicsTimeStamp,
     speedAvailable,
     courseAvailable: courseDeg !== undefined,
+    environment,
+    entityStatus: EntityStatus,
   };
 }
 

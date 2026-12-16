@@ -64,6 +64,8 @@ When contacts sit close together, the speed text drops first, then the track num
 
 The codes and colors are experimental FakeMS display conventions. See the [SIGMA adoption notes](./06-sigma-sdk.md#waypoint-and-surface-track-hmi) for the scope and validation.
 
+The squares, letters, speed text and speed line are produced by one generator. The four colors above are unchanged. Open `?symbols=catalog` to compare the other frames, including air, ground, missing data and a dashed status. Those other frames are not on the AIS contacts. Ownship, waypoints, bases and the red aircraft diamonds are unchanged. [Track symbols](./08-track-symbols.md).
+
 ## Scratchpad
 
 Open **FIND** or press Ctrl+K. Search for a waypoint, enter coordinates or type a command. Choose a result with Enter, tap or swipe. See the [Scratchpad guide](05-scratchpad-guide.md).
