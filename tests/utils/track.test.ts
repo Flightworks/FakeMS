@@ -12,7 +12,7 @@ it('drops a fix that has no usable time or accuracy and withholds course at zero
   expect(readFix(raw)?.altitude).toBe(0);
   const unknownSpeed = readFix({ ...raw, coords: { ...raw.coords, speed: null, heading: 12 } });
   expect(unknownSpeed?.speed).toBeUndefined();
-  expect(unknownSpeed?.course).toBe(12);
+  expect(unknownSpeed?.course).toBeUndefined();
   expect(readFix({ ...raw, coords: { ...raw.coords, speed: 1, heading: 360 } })?.course).toBeUndefined();
 });
 
