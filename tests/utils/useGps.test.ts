@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getDestinationPoint } from '../../utils/geo';
 import { readFix, silenceMs, staleMs, useGps, type Fix } from '../../utils/useGps';
 
 type Watch = {
@@ -9,10 +10,10 @@ type Watch = {
 };
 
 const position = (
-  time: number, lat: number, speed: number | null = null, heading: number | null = null, accuracy = 5,
+  time: number, lat: number, speed: number | null = null, heading: number | null = null, accuracy = 5, lon = -4.49,
 ): GeolocationPosition => ({
   timestamp: time,
-  coords: { latitude: lat, longitude: -4.49, accuracy, altitude: null, speed, heading },
+  coords: { latitude: lat, longitude: lon, accuracy, altitude: null, speed, heading },
 } as GeolocationPosition);
 
 describe('REAL ownship acquisition', () => {
@@ -47,8 +48,8 @@ describe('REAL ownship acquisition', () => {
 
   const active = () => watches.filter(watch => !watch.cleared);
 
-  function publish(lat: number, speed: number | null = null, heading: number | null = null, accuracy = 5) {
-    act(() => { active().at(-1)?.ok(position(Date.now(), lat, speed, heading, accuracy)); });
+  function publish(lat: number, speed: number | null = null, heading: number | null = null, accuracy = 5, lon = -4.49) {
+    act(() => { active().at(-1)?.ok(position(Date.now(), lat, speed, heading, accuracy, lon)); });
   }
 
   it('follows successive positions and derives ground track and speed when the device omits them', () => {
@@ -173,5 +174,56 @@ describe('REAL ownship acquisition', () => {
     publish(48.392, 5, 120);
     expect(result.current.fix?.course).toBe(120);
     expect(result.current.fix?.speed).toBeCloseTo(9.72, 1);
+  });
+
+  it('integrates a 1 m/s walk instead of clearing each short step as a stop', () => {
+    const { result } = renderHook(() => useGps(true));
+    let lat = 48.39;
+    const lon = -4.49;
+    publish(lat, null, null, 5, lon);
+    for (let second = 1; second <= 16; second++) {
+      lat = getDestinationPoint(lat, lon, 1, 0).lat;
+      act(() => { vi.advanceTimersByTime(1000); });
+      publish(lat, null, null, 5, lon);
+      expect(result.current.fix?.speed).not.toBe(0);
+      if (second === 8) {
+        expect(result.current.fix?.position.lat).toBeCloseTo(lat, 5);
+        expect(result.current.fix?.course).toBeUndefined();
+        expect(result.current.fix?.speed).toBeUndefined();
+      }
+    }
+    expect(result.current.fix?.course).toBeCloseTo(0, 0);
+    expect(result.current.fix?.speed).toBeCloseTo(1.94, 1);
+  });
+
+  it('derives a course from an older anchor when the device reports speed only', () => {
+    const { result } = renderHook(() => useGps(true));
+    let lat = 48.39;
+    const lon = -4.49;
+    publish(lat, 5, null, 5, lon);
+    expect(result.current.fix?.speed).toBeCloseTo(9.72, 1);
+    expect(result.current.fix?.course).toBeUndefined();
+    for (let second = 1; second <= 3; second++) {
+      lat = getDestinationPoint(lat, lon, 5, 0).lat;
+      act(() => { vi.advanceTimersByTime(1000); });
+      publish(lat, 5, null, 5, lon);
+      expect(result.current.fix?.speed).toBeCloseTo(9.72, 1);
+      if (second < 3) expect(result.current.fix?.course).toBeUndefined();
+    }
+    expect(result.current.fix?.course).toBeCloseTo(0, 0);
+    expect(result.current.fix?.position.lat).toBeCloseTo(lat, 5);
+  });
+
+  it('waits out a slow-walk interval before calling a hold a stop', () => {
+    const { result } = renderHook(() => useGps(true));
+    publish(48.39, null, null, 5);
+    act(() => { vi.advanceTimersByTime(4000); });
+    publish(48.39001, null, null, 5);
+    expect(result.current.fix?.speed).toBeUndefined();
+    expect(result.current.fix?.course).toBeUndefined();
+    act(() => { vi.advanceTimersByTime(6000); });
+    publish(48.39002, null, null, 5);
+    expect(result.current.fix?.speed).toBe(0);
+    expect(result.current.fix?.course).toBeUndefined();
   });
 });

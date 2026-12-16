@@ -39,50 +39,74 @@ function samePlace(a: Position, b: Position) {
   return Math.abs(a.lat - b.lat) < 1e-8 && Math.abs(a.lon - b.lon) < 1e-8;
 }
 
-function projectFix(anchor: Fix | null, sample: Fix, previous: Fix | null): { fix: Fix; anchor: Fix } {
-  if (!anchor || sample.time <= anchor.time || sample.time - anchor.time > staleMs) {
-    return { fix: sample, anchor: sample };
+/** Origin is the course baseline. Still is the last point that left the stop circle. */
+type Leg = { origin: Fix; still: Fix };
+
+function begin(sample: Fix): { fix: Fix; leg: Leg } {
+  return { fix: sample, leg: { origin: sample, still: sample } };
+}
+
+function projectFix(leg: Leg | null, sample: Fix, previous: Fix | null): { fix: Fix; leg: Leg } {
+  if (!leg || sample.time <= leg.origin.time || sample.time - leg.origin.time > staleMs) {
+    return begin(sample);
   }
-  const dt = (sample.time - anchor.time) / 1000;
-  const meters = distanceBetween(anchor.position.lat, anchor.position.lon, sample.position.lat, sample.position.lon);
-  const noise = Math.max(anchor.accuracy, sample.accuracy);
+  const origin = leg.origin;
+  const dt = (sample.time - origin.time) / 1000;
+  const meters = distanceBetween(origin.position.lat, origin.position.lon, sample.position.lat, sample.position.lon);
+  const noise = Math.max(origin.accuracy, sample.accuracy);
   const geometricKt = meters / dt * knotsFromMetresPerSecond;
-  if (sample.speed === 0) return { fix: { ...sample, course: undefined }, anchor: sample };
-  if (sample.speed !== undefined && sample.speed > 0 && sample.course !== undefined) return { fix: sample, anchor: sample };
+  if (sample.speed === 0) return { fix: { ...sample, course: undefined }, leg: { origin: sample, still: sample } };
+  if (sample.speed !== undefined && sample.speed > 0 && sample.course !== undefined) return begin(sample);
 
   const beyondNoise = meters > Math.max(12, noise) && dt >= 1;
   if (beyondNoise && geometricKt <= maxTrackKt) {
-    const course = bearingBetween(anchor.position.lat, anchor.position.lon, sample.position.lat, sample.position.lon);
+    const course = bearingBetween(origin.position.lat, origin.position.lon, sample.position.lat, sample.position.lon);
     return {
       fix: {
         ...sample,
         speed: sample.speed !== undefined && sample.speed > 0 ? sample.speed : geometricKt,
         course: sample.course ?? course,
       },
-      anchor: sample,
+      leg: { origin: sample, still: sample },
     };
   }
   // A spike can move the marker, but it is not a ground speed or a track.
-  if (beyondNoise) return { fix: { ...sample, speed: sample.speed, course: sample.course }, anchor: sample };
-  if (sample.speed !== undefined && sample.speed > 0) return { fix: { ...sample, course: undefined }, anchor: sample };
-  const stopped = meters <= Math.max(4, noise * 0.25) && noise <= 30 && dt >= 2;
-  if (stopped) return { fix: { ...sample, speed: 0, course: undefined }, anchor: sample };
-  // Keep the anchor so a slow walk can grow past the accuracy gate.
-  // A recent track stays on the readout until a stop, a new leg, or a gap replaces it.
-  const carried = previous && sample.time - previous.time <= staleMs
+  if (beyondNoise) return { fix: { ...sample, speed: sample.speed, course: sample.course }, leg: { origin: sample, still: sample } };
+
+  // A 1 m/s walk moves less than the stop radius between one-second fixes.
+  // Judge a stop from the last point that actually left that circle, and keep
+  // the origin until the whole leg clears the track gate or the hold expires.
+  const stopRadius = Math.max(4, noise * 0.25);
+  const stillMeters = distanceBetween(leg.still.position.lat, leg.still.position.lon, sample.position.lat, sample.position.lon);
+  const stillDt = (sample.time - leg.still.time) / 1000;
+  const stopHold = stopRadius / courseSpeedMps + 1;
+  const nextLeg = { origin, still: stillMeters > stopRadius ? sample : leg.still };
+  const recent = previous && sample.time - previous.time <= staleMs
     ? { speed: previous.speed, course: previous.course }
     : { speed: undefined, course: undefined };
-  return { fix: { ...sample, speed: carried.speed, course: carried.course }, anchor };
+  // Device speed is shown at once. The origin stays so a missing heading can
+  // still be derived once the leg is longer than the accuracy gate.
+  if (sample.speed !== undefined && sample.speed > 0) {
+    return { fix: { ...sample, course: recent.course }, leg: nextLeg };
+  }
+  const stopped = stillMeters <= stopRadius && stillDt >= stopHold && noise <= 30;
+  if (stopped) return { fix: { ...sample, speed: 0, course: undefined }, leg: { origin: sample, still: sample } };
+  // A carried zero is a stop. Once this leg leaves that circle, wait for a new track.
+  const leftStop = meters > stopRadius && recent.speed === 0;
+  return {
+    fix: { ...sample, speed: leftStop ? undefined : recent.speed, course: leftStop ? undefined : recent.course },
+    leg: nextLeg,
+  };
 }
 
-export function acceptFix(previous: Fix | null, anchor: Fix | null, raw: GeolocationPosition) {
+export function acceptFix(previous: Fix | null, leg: Leg | null, raw: GeolocationPosition) {
   const sample = readFix(raw);
-  if (!sample) return { fix: previous, anchor };
-  if (previous && sample.time < previous.time) return { fix: previous, anchor };
+  if (!sample) return { fix: previous, leg };
+  if (previous && sample.time < previous.time) return { fix: previous, leg };
   if (previous && sample.time === previous.time && samePlace(previous.position, sample.position)) {
-    return { fix: previous, anchor };
+    return { fix: previous, leg };
   }
-  const base = anchor && sample.time > anchor.time ? anchor : null;
+  const base = leg && sample.time > leg.origin.time ? leg : null;
   return projectFix(base, sample, previous);
 }
 
@@ -94,12 +118,12 @@ export function useGps(enabled: boolean) {
   const [now, setNow] = useState(Date.now);
   const [attempt, setAttempt] = useState(0);
   const shown = useRef<Fix | null>(null);
-  const anchor = useRef<Fix | null>(null);
+  const leg = useRef<Leg | null>(null);
 
   useEffect(() => {
     if (!enabled) {
       shown.current = null;
-      anchor.current = null;
+      leg.current = null;
       setFix(null);
       setError('');
       return;
@@ -131,10 +155,10 @@ export function useGps(enabled: boolean) {
           lastEvent = Date.now();
           if (restartTimer !== undefined) window.clearTimeout(restartTimer);
           restartTimer = undefined;
-          const next = acceptFix(shown.current, anchor.current, raw);
+          const next = acceptFix(shown.current, leg.current, raw);
           if (!next.fix) return;
           shown.current = next.fix;
-          anchor.current = next.anchor;
+          leg.current = next.leg;
           setNow(Date.now());
           setFix(next.fix);
           setError('');
