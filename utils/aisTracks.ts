@@ -58,7 +58,7 @@ export class AisTrackStore {
   private tracks = new Map<number, SurfaceTrack>();
 
   /** Ingère un fix (position ou nom de type 5) et met à jour le navire. */
-  ingest(fix: AisFix, now: number): void {
+  ingest(fix: AisFix, now: number, source: string = DEFAULT_SOURCE): void {
     if (
       typeof fix.latitude !== 'number' ||
       typeof fix.longitude !== 'number'
@@ -72,10 +72,11 @@ export class AisTrackStore {
         existing.label = fix.name;
         existing.observedAt = new Date(now).toISOString();
         existing.metadata.updatedAt = existing.observedAt;
+        existing.metadata.source = source;
       }
       return;
     }
-    this.tracks.set(fix.mmsi, aisFixToTrack(fix, now));
+    this.tracks.set(fix.mmsi, aisFixToTrack(fix, now, source));
   }
 
   /** Renvoie les navires dont la dernière mise à jour date de moins du TTL. */

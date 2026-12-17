@@ -161,13 +161,16 @@ export class FragmentAssembler {
     const count = Number.parseInt(fields[1], 10);
     const partNum = Number.parseInt(fields[2], 10);
 
+    // Single-part sentence: complete immediately.
+    if (count === 1) return parseAisSentence(trimmed);
+
     // Session key: channel + multi-part id (fields[3]) uniquely identifies the
     // fragmented message across its parts; type/MMSI live only in part 1's
     // payload so they cannot be used as a key here.
     const id = Number.parseInt(fields[3], 10);
     const channel = fields[4];
     const payload = fields[5];
-    if (!Number.isFinite(count) || count === 1 || !Number.isFinite(partNum) || partNum < 1 || partNum > count)
+    if (!Number.isFinite(count) || !Number.isFinite(partNum) || partNum < 1 || partNum > count)
       return null;
     if (!Number.isFinite(id)) return null;
 
