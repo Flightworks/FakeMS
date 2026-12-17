@@ -1,3 +1,4 @@
+import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
 import { Toolbox } from './hmi/ui/Toolbox';
 
@@ -236,6 +237,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
+  const pair = useDisplaySession();
   const [mirror, setMirror] = useState(false);
   const [sensorsOpen, setSensorsOpen] = useState(false);
   const [ownActions,setOwnActions] = useState(false);
@@ -258,7 +260,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     if (!bootstrapMode || !real || typeof BroadcastChannel === 'undefined') return;
     // Status only. Location and marks remain on the opt-in display channel.
     const status = new BroadcastChannel('fakems.device-status.v1');
-    const send = () => status.postMessage({time: Date.now(), state: !mirror ? 'off' : gps.live ? 'live' : 'waiting'});
+    const send = () => {
+      const info={time:Date.now(),state:!mirror?'off':gps.live?'live':'waiting'};
+      status.postMessage(info);
+      releaseToPeer('status',info);
+    };
     status.onmessage = event => { if (event.data === 'query') send(); };
     send();
     const timer = setInterval(send, 1000);
@@ -730,6 +736,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
 
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
+            pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}
@@ -832,6 +839,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       )}
       </div>
         {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
+          {real && pair.code && <small className="text-white">GPS and marks will also go to the paired display via Cloudflare.</small>}
           {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
             {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
           </SigmaButton>}

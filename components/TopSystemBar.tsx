@@ -16,6 +16,7 @@ interface TopSystemBarProps {
   mirror?: boolean;
   onMirror?: () => void;
   onSensors?: () => void;
+  pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navOpen?: boolean;
   onNav?: () => void;
@@ -43,10 +44,11 @@ const ClockWidget = () => {
   );
 };
 
-const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, onSensors }: {
+const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, pair, onSensors }: {
   mirror?: boolean;
   onMirror?: () => void;
   onSensors?: () => void;
+  pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navMode: NavMode;
   setNavMode: (mode: NavMode) => void;
@@ -120,13 +122,18 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
         <SigmaButton onClick={onSensors}>Open Sensors</SigmaButton>
         <span className="text-xs text-slate-300">{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
       </div>}
+      {pair && <>
+        <SigmaButton onClick={pair.toggle}>{pair.code?'End PWA link':'Pair Sensors PWA'}</SigmaButton>
+        {pair.code && <strong role="status" className="text-white">PWA · {pair.code} · {pair.state || 'connecting'}</strong>}
+        <p className="text-xs text-slate-300">Dev · Same login. Enter code in Sensors. Released data travels via Cloudflare.</p>
+      </>}
       {navMode === NavMode.REAL ? <>
         <p role="status" className="text-sm text-slate-100">{gps?.status}</p>
-        <p className="text-xs text-slate-300">Device location stays on this device. Street map requests reveal the viewed area to OpenStreetMap.</p>
+        <p className="text-xs text-slate-300">Street map requests reveal the viewed area to OpenStreetMap.</p>
         <SigmaButton onClick={gps?.retry}>Retry location</SigmaButton>
         {onMirror && <>
           <SigmaButton onClick={onMirror} aria-pressed={mirror}>Sensor display · {mirror ? 'On' : 'Off'}</SigmaButton>
-          <p className="text-xs text-slate-300">Turn on to share GPS and marks for this REAL session. On iPad use Open Sensors here to keep both views in the same app.</p>
+          <p className="text-xs text-slate-300">Share GPS and marks for this REAL session, including with a paired PWA via Cloudflare.</p>
         </>}
       </> : <>
       <div className="flex flex-col gap-1">
@@ -218,7 +225,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
-  mirror, onMirror, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
+  mirror, onMirror, pair, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
@@ -233,7 +240,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
           onClick={() => toggleLayer(key)} />)}
     </KeyGroup>
     {navOpen && <div className="nav-tools">
-      <NavigationTools onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
+      <NavigationTools pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
     </div>}
   </div>;
 }

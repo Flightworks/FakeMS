@@ -1,3 +1,4 @@
+import { releaseToPeer } from './displaySession';
 import { useEffect, useRef, useState } from 'react';
 import { createPlotEvent, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
 import { createBroadcastPlotBus } from '@flightworks/sigma-interop';
@@ -49,7 +50,9 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
       if (!real) {
         for (const entity of [ownship, ...objects]) {
           if ((entity.type === EntityType.SURFACE_TRACK && !systems.ais) || (entity.type === EntityType.ENEMY && !systems.radar)) continue;
-          bus.publish(createPlotEvent(fixture(entity, now), crypto.randomUUID(), now));
+          const event=createPlotEvent(fixture(entity, now), crypto.randomUUID(), now);
+          bus.publish(event);
+          releaseToPeer('plots',event);
         }
       }
       if (leases.size) {
@@ -76,10 +79,12 @@ export function useDeviceDisplay(enabled: boolean, fix: import('./useGps').Fix |
     const send = () => {
       const { fix, entities, marks } = view.current;
       const rows = [...entities, ...marks];
-      channel.postMessage(fix ? { time: Date.now(), fix, rows: rows.map(e => ({ id: e.id, label: e.label, position:e.position, kind: 'type' in e ? e.type : 'point' })) } : null);
+      const payload = fix ? { time: Date.now(), fix, rows: rows.map(e => ({ id: e.id, label: e.label, position:e.position, kind: 'type' in e ? e.type : 'point' })) } : null;
+      channel.postMessage(payload);
+      releaseToPeer('display',payload);
     };
     send();
     const timer = window.setInterval(send, 500);
-    return () => { clearInterval(timer); channel.postMessage(null); channel.close(); };
+    return () => { clearInterval(timer); channel.postMessage(null); releaseToPeer('display',null); channel.close(); };
   }, [enabled]);
 }

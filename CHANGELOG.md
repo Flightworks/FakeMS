@@ -2,6 +2,11 @@
  
  All notable changes to this project will be documented in this file.
 
+## [1.7.2] - Dev
+
+- Recover a silent or failing location watch with independent fresh requests and foreground recovery. Repeated coordinates with the same timestamp do not refresh the fix.
+- Pair separate Dev installations from NAV. The optional display relay requires connectivity and an explicit GPS sharing action.
+
 ## [1.7.1] - Dev
 
 - Cache the directory URL for offline use and normalize redirected navigation responses for WebKit.

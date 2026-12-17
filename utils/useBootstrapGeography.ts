@@ -1,3 +1,4 @@
+import { releaseToPeer } from './displaySession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import {
@@ -153,7 +154,10 @@ export function useBootstrapGeography(publish: boolean,
     let instance: GeographicExchange | undefined;
     let unsubscribe: (() => void) | undefined;
     try {
-      instance = createGeographicExchange(link, {
+      instance = createGeographicExchange(cal || receiveOnly ? link : {
+        subscribe:listener=>link.subscribe(listener),
+        send(frame){link.send(frame);releaseToPeer('geo',frame);},
+      }, {
         systemId, acceptSource: source => !receiveOnly && source === peerId,
         checkpoint: publish ? { storage: localStorage, key: 'fakems.bootstrap.geographic.v2', migrate: restoreLegacyWaypoints } : undefined,
         onCheckpointError: () => setCheckpointFailed(true),
@@ -176,6 +180,8 @@ export function useBootstrapGeography(publish: boolean,
     const current = instance;
     exchange.current = current;
     const ready = !cal && !receiveOnly ? new BroadcastChannel('sigma.demo.geography-ready.v1') : null;
+    const resync=()=>current.requestSnapshot(peerId);
+    if (ready) window.addEventListener('sigma-pair-sync',resync);
     if (ready) ready.onmessage = ({ data }) => {
       if (data === peerId) current.requestSnapshot(peerId);
     };
@@ -204,6 +210,7 @@ export function useBootstrapGeography(publish: boolean,
     }
     return () => {
       active = false;
+      window.removeEventListener('sigma-pair-sync',resync);
       ready?.close();
       proposals?.close();
       unsubscribe?.();
