@@ -4,7 +4,7 @@ import { SigmaButton, SigmaSelect } from '@flightworks/sigma-ui';
 import type { SurfaceClassification, SurfaceTrack } from '../utils/surfaceTracks';
 import { PositionFields } from './InfoPanels';
 
-const classifications: SurfaceClassification[] = ['neutral', 'hostile', 'suspect', 'unknown'];
+const classifications: SurfaceClassification[] = ['friend', 'neutral', 'hostile', 'suspect', 'unknown'];
 
 export function ContactPanel({ track, classifying, onClassify, onFocus, onAdd, onDirectTo, onHide, onClose }: {
   track: SurfaceTrack;

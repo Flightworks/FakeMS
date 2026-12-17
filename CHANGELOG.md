@@ -1,6 +1,10 @@
 # Changelog
  
  All notable changes to this project will be documented in this file.
+## [1.7.4] - Dev
+
+- Accept session-only identification changes for visible synthetic RADAR and AIS tracks from Sensors.
+
 
 ## [1.7.3] - Dev
 

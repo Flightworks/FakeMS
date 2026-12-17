@@ -1,3 +1,4 @@
+import { identityTopic, validIdentity } from './useIdentification';
 import { releaseToPeer } from './displaySession';
 import { useEffect, useRef, useState } from 'react';
 import { createPlotEvent, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
@@ -17,7 +18,7 @@ function fixture(entity: Entity, observedAt: string): Plot {
 
 function sensorTrack(plot: Plot): SurfaceTrack | undefined {
   if (plot.kind !== 'air-track' && plot.kind !== 'ais-vessel') return;
-  const match = /^sensors\/(neutral|hostile|suspect|unknown)\/(\d{1,4})\/[a-f0-9-]{36}$/.exec(plot.id);
+  const match = /^sensors\/(friend|neutral|hostile|suspect|unknown)\/(\d{1,4})\/[a-f0-9-]{36}$/.exec(plot.id);
   if (!match || plot.label.length > 40 || plot.speedKt > 999) return;
   return {
     id: plot.id, label: plot.label, position: plot.position, type: EntityType.SURFACE_TRACK,
@@ -37,6 +38,17 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
     if (!enabled || typeof BroadcastChannel === 'undefined' || location.search.includes('sigma=owp-geographic')) return;
     const bus = createBroadcastPlotBus();
     const leases = new Map<string, { track: SurfaceTrack; time: number }>();
+    const identity = new BroadcastChannel(identityTopic);
+    const overrides = new Map<string,{time:number;value:SurfaceClassification}>();
+    identity.onmessage=({data})=>{
+      if (data?.kind!=='sensor' || !Number.isFinite(data.time) || Math.abs(Date.now()-data.time)>4500
+        || !Array.isArray(data.items)) return;
+      for (const item of data.items) {
+        if (typeof item?.id==='string' && item.id.startsWith('sensors/') && validIdentity(item.identity)
+          && data.time>(overrides.get(item.id)?.time??0))
+          overrides.set(item.id,{time:data.time,value:item.identity});
+      }
+    };
     const unsubscribe = bus.subscribe(PLOT_TOPIC, event => {
       const track = sensorTrack(event.plot);
       const time = Date.parse(event.emittedAt);
@@ -55,14 +67,17 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
           releaseToPeer('plots',event);
         }
       }
+      for (const [id,item] of overrides) if (Date.now()-item.time>4500) overrides.delete(id);
       if (leases.size) {
         for (const [key, lease] of leases) if (Date.now() - lease.time > 4500) leases.delete(key);
-        setTracks([...leases.values()].map(item => item.track));
+        setTracks([...leases.values()].map(({track}) => ({
+          ...track, classification:overrides.get(track.id)?.value ?? track.classification
+        })));
       }
     }
     tick();
     const timer = window.setInterval(tick, 500);
-    return () => { clearInterval(timer); unsubscribe(); bus.close(); };
+    return () => { clearInterval(timer); identity.close(); unsubscribe(); bus.close(); };
   }, [enabled, real]);
   return tracks;
 }

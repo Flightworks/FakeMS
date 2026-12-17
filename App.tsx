@@ -1,3 +1,4 @@
+import {useIdentification} from './utils/useIdentification';
 import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
 import { Toolbox } from './hmi/ui/Toolbox';
@@ -273,6 +274,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const broadcasts = entities.filter(e => !hiddenTracks.has(e.id)
     && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
+  useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities);
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
   const displayEntities = useMemo(() =>
     [...entities, ...peer.tracks, ...exercise].filter(entity => !hiddenTracks.has(entity.id)
