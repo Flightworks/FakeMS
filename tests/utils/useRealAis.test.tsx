@@ -1,4 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { useRealAis, ingestNmeaText, nmeaPhrasesFromFrame } from '../../utils/useRealAis';
 import { AisTrackStore } from '../../utils/aisTracks';
@@ -82,9 +84,9 @@ function HookCmp() {
       <input
         data-testid="file"
         type="file"
-        onChange={(e) => {
+        onChange={async (e) => {
           const f = e.target.files?.[0];
-          if (f) loadFile(f);
+          if (f) loadFile(await f.text());
         }}
       />
     </div>
@@ -133,5 +135,26 @@ describe('useRealAis hook', () => {
     fireEvent.click(screen.getByTestId('conn'));
     fireEvent.click(screen.getByTestId('disc'));
     expect(FakeWebSocket.instances[0].close).toHaveBeenCalled();
+  });
+});
+
+describe('fixture publique public/samples/ais-demo.nmea', () => {
+  it('ingère les 10 lignes et produit 5 tracks nommées au large de Toulon', () => {
+    const text = readFileSync(resolve('public/samples/ais-demo.nmea'), 'utf8');
+    const store = new AisTrackStore();
+    const now = Date.now();
+    ingestNmeaText(text, store, now, new FragmentAssembler(), 'nmea-file');
+    const list = store.active(now);
+    expect(list).toHaveLength(5);
+    expect(list.map((t) => t.trackNumber).sort()).toEqual(
+      [227001001, 227002002, 227003003, 227004004, 227005005],
+    );
+    expect(list.map((t) => t.label).sort()).toEqual(
+      ['SIM BARGE 04', 'SIM CARGO 01', 'SIM FERRY 02', 'SIM PILOT 05', 'SIM TUG 03'],
+    );
+    const byMmsi = new Map(list.map((t) => [t.trackNumber, t]));
+    expect(byMmsi.get(227001001)?.position.lat).toBeCloseTo(43.12, 6);
+    expect(byMmsi.get(227001001)?.position.lon).toBeCloseTo(5.93, 6);
+    expect(byMmsi.get(227005005)?.label).toBe('SIM PILOT 05');
   });
 });
