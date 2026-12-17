@@ -4,7 +4,7 @@
 
 Hold two fingers still on clear map for 450 ms to measure NM and true bearings in both directions. Move either finger to adjust, lift to clear. Start moving immediately to pinch. The demonstration uses a spherical approximation and is unsuitable for safety-critical navigation.
 
-Drag an inspector by its header. Mission and Routes resize the workspace. Use × to close a panel. Open VER → HMI catalogue to explore controls or VER → Track symbols to review the synthetic examples. Both catalogues link to each other. Return to SIM starts a new map session in that tab.
+Drag an inspector by its header. Mission and Routes resize the workspace. Use × to close a panel. Open VER → HMI catalogue to explore controls or VER → Track symbols to review the synthetic examples. Both catalogues link to each other. Return to the map starts a new map session in that tab.
 
 
 The **Permanent Widgets (PWs)** are **NAV**, **Mission**, **RADAR** and **AIS**. The clock reads UTC. Use NAV to switch between device location and simulation. The left menu opens the **Quick Access Keys (QAKs)**. Tap the compass next to it to change orientation.

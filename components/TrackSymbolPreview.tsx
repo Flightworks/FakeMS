@@ -50,7 +50,7 @@ export default function TrackSymbolPreview() {
         </p>
         <nav className="review-links" aria-label="Review">
           <a href="?hmi=catalog">HMI catalogue</a>
-          <a href="?nav=sim">Return to SIM</a>
+          <a href="?nav=sim">Return to the map</a>
         </nav>
       </header>
       {sections.map(section => (

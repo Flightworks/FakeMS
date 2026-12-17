@@ -17,6 +17,9 @@ test('two-finger measurement defers to pinch, excludes UI and releases cleanly',
   const cdp=await page.context().newCDPSession(page);
   const touch=(type,...points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
   const initial=await scale.innerText();
+  await page.getByRole("button",{name:"AIS OFF"}).tap();
+  const tracks=page.locator('[data-entity-id^="surface-"]');
+  await expect(tracks).toHaveCount(4);
   await touch('touchStart',[270,265],[690,220]);
   await page.waitForTimeout(170);
   await expect(ruler).toHaveCount(0);
@@ -30,6 +33,8 @@ test('two-finger measurement defers to pinch, excludes UI and releases cleanly',
   await expect(ruler).toHaveCount(0);
   await touch('touchEnd');
   await expect(scale).toHaveText(initial);
+  await expect(tracks).toHaveCount(4);
+  await page.getByRole("button",{name:"AIS ON"}).tap();
   await expect(page.locator('.sigma-pie-menu')).toHaveCount(0);
   await touch('touchStart',[405,245],[615,245]);
   await touch('touchMove',[265,245],[755,245]);

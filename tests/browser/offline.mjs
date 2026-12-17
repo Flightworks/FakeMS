@@ -12,7 +12,18 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   const outDir = join(directory, 'dist');
   const base = '/bootstrap-fakems/';
   await build({ base, mode: 'bootstrap', build: { outDir }, logLevel: 'error' });
+  let denial;
   const server = await preview({
+    plugins: [{
+      name: 'review-auth-response',
+      configurePreviewServer(server) {
+        server.middlewares.use((request, response, next) => {
+          if (!denial || !request.url.startsWith(base)) return next();
+          response.writeHead(denial, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+          response.end('Access denied');
+        });
+      },
+    }],
     base,
     build: { outDir },
     preview: { host: '127.0.0.1', port: 0, strictPort: true },
@@ -121,5 +132,25 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   await page.reload();
   await expect(marker).toBeVisible();
   await expect(page.locator('[data-entity-id^="wp-demo-"]')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Quick access' }).tap();
+  await page.getByRole('button', { name: /^VER v/ }).tap();
+  const links = page.getByRole('navigation', { name: 'Catalogues' });
+  await expect(links.getByRole('link', {name: /HMI catalogue/})).toHaveAttribute('href', '?hmi=catalog');
+  await expect(links.getByRole('link', {name: /Track symbols/})).toHaveAttribute('href', '?symbols=catalog');
+  await page.goto(appUrl + '?symbols=catalog');
+  await expect(page.getByRole('heading', {name: 'Track symbols'})).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  await page.getByRole('heading', {name: 'Frames to judge'}).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('heading', {name: 'Frames to judge'})).toBeInViewport();
+  await page.getByRole('link', {name: 'HMI catalogue'}).tap();
+  await expect(page.getByRole('button', {name: 'Collections'})).toBeVisible();
+  await page.getByRole('link', {name: 'Track symbols'}).tap();
+  await expect(page.getByRole('heading', {name: 'Track symbols'})).toBeVisible();
+  await context.setOffline(false);
+  for (denial of [401, 403]) {
+    const response = await page.goto(appUrl);
+    assert.equal(response.status(), denial);
+    await expect(page.locator('body')).toContainText('Access denied');
+  }
   assert.deepEqual(externalRequests, []);
 });

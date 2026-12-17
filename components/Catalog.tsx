@@ -38,7 +38,7 @@ export default function Catalog(){
   return <main className="full-panel catalog">
     <header className="flex-wrap">
       <h2>FakeMS · HMI catalogue</h2>
-      <nav className="review-links" aria-label="Review"><a href="?symbols=catalog">Track symbols</a><a href="?nav=sim">Return to SIM</a></nav>
+      <nav className="review-links" aria-label="Review"><a href="?symbols=catalog">Track symbols</a><a href="?nav=sim">Return to the map</a></nav>
     </header>
     <Segments label="Component family" options={['Fields','Controls','Collections']} value={page} onChange={show}/>
     {page==='Fields'&&<div className="examples">
