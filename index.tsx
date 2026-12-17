@@ -8,7 +8,7 @@ import './hmi/ui/style.css';
 import App from './App';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(error => {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' }).catch(error => {
     console.error('FakeMS service worker registration failed', error);
   });
 }
