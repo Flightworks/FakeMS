@@ -7,6 +7,7 @@ Welcome to the documentation for the Fake MS project. Please choose a topic belo
 3.  [**Interface Guide**](./03-interface-guide.md) - A detailed walkthrough of the Map, Pie Menu, and Info Panels.
 4.  [**Smart Command Bar**](./05-scratchpad-guide.md) - Deep dive into math, coordinates, and tactical commands.
 5.  [**Configuration**](./04-configuration.md) - Location permissions, map detail and simulation controls.
+6.  [**Track symbols**](./08-track-symbols.md) - How fictional contacts are drawn, and the tablet review sheet.
 
 
 ---

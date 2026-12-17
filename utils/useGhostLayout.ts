@@ -11,8 +11,9 @@ export function useGhostLayout() {
       const ghost = root.querySelector<HTMLElement>('.sigma-stabilized-map__ghost');
       if (!ghost) return;
       const x = parseFloat(ghost.style.left), y = parseFloat(ghost.style.top);
-      const w = innerWidth, h = innerHeight;
-      const blocks = Array.from(root.querySelectorAll(
+      const pane = ghost.closest('.map-workspace');
+      const w = pane?.clientWidth || innerWidth, h = pane?.clientHeight || innerHeight;
+      const blocks = Array.from(document.querySelectorAll(
         '.permanent-widgets,.flight-box,.qak-stack:not([aria-hidden=true]),.map-inspector,.nav-tools,.activity-panel,.direct-strip,.map-credit,.map-scale,.sigma-stabilized-map__reset,[aria-label="Quick access"],[title^="Active:"]'
       )).map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
       let best = Infinity, dx = 0, dy = 0;
@@ -44,7 +45,7 @@ export function useGhostLayout() {
     const observer = new MutationObserver(records => {
       if (records.some(({ target }) => !(target instanceof Element && target.closest('.leaflet-container')))) schedule();
     });
-    observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'aria-hidden'] });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'aria-hidden'] });
     window.addEventListener('resize', schedule);
     root.addEventListener('transitionend', schedule);
     return () => {

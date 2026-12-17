@@ -2,6 +2,11 @@
 
 ## Moving map
 
+Hold two fingers still on clear map for 450 ms to measure NM and true bearings in both directions. Move either finger to adjust, lift to clear. Start moving immediately to pinch. The demonstration uses a spherical approximation and is unsuitable for safety-critical navigation.
+
+Drag an inspector by its header. Mission and Routes resize the workspace. Use × to close a panel. Open VER → HMI catalogue to explore controls or VER → Track symbols to review the synthetic examples. Both catalogues link to each other. Return to the map starts a new map session in that tab.
+
+
 The **Permanent Widgets (PWs)** are **NAV**, **Mission**, **RADAR** and **AIS**. The clock reads UTC. Use NAV to switch between device location and simulation. The left menu opens the **Quick Access Keys (QAKs)**. Tap the compass next to it to change orientation.
 
 Both modes use **MAP, STAB, MARK, FIND, ROUTES** and **VER**. Open **MAP** to toggle **STREETS** or choose **NIGHT**, **SLATE** or **DAY**. Pinch or use the wheel to zoom. REAL waits for the first device fix. Switching to SIM starts a synthetic aircraft at the latest available fix. Use the NAV panel to fly a continuous left or right turn.
@@ -64,6 +69,10 @@ When contacts sit close together, the speed text drops first, then the track num
 
 The codes and colors are experimental FakeMS display conventions. See the [SIGMA adoption notes](./06-sigma-sdk.md#waypoint-and-surface-track-hmi) for the scope and validation.
 
+The squares, letters, speed text and speed line are produced by one generator. The four colors above are unchanged. Open `?symbols=catalog` to compare the other frames, including air, ground, missing data and a dashed status. Those other frames are not on the AIS contacts. Ownship, waypoints, bases and the red aircraft diamonds are unchanged. [Track symbols](./08-track-symbols.md).
+
 ## Scratchpad
 
 Open **FIND** or press Ctrl+K. Search for a waypoint, enter coordinates or type a command. Choose a result with Enter, tap or swipe. See the [Scratchpad guide](05-scratchpad-guide.md).
+
+[HMI review and catalogue](07-hmi.md)

@@ -1,3 +1,5 @@
+import {Ruler} from "../hmi/map/measurement/Ruler";
+import {distanceBetween,bearingBetween} from "../utils/geo";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Circle, CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
@@ -85,7 +87,10 @@ function MapReference({ mapRef }: { mapRef: React.RefObject<L.Map | null> }) {
   const map = useMap();
   useLayoutEffect(() => {
     mapRef.current = map;
-    return () => { mapRef.current = null; };
+    if(typeof ResizeObserver==="undefined")return ()=>{mapRef.current=null};
+    const observer = new ResizeObserver(() => map.invalidateSize({animate:false}));
+    observer.observe(map.getContainer());
+    return () => { observer.disconnect(); mapRef.current = null; };
   }, [map, mapRef]);
   return null;
 }
@@ -95,10 +100,29 @@ function DismissMenu({ close }: { close: () => void }) {
   return null;
 }
 
+// A touch release can replace the menu with a panel before the browser
+// synthesizes click. Never deliver that click to a newly mounted control.
+function consumeMenuClick(event: React.PointerEvent) {
+  if (event.pointerType !== 'touch') return;
+  const controller = new AbortController();
+  const options = {capture:true, signal:controller.signal};
+  const clear = () => controller.abort();
+  window.addEventListener('pointerdown', clear, options);
+  window.addEventListener('click', click => {
+    if (click.detail && Math.hypot(click.clientX-event.clientX,click.clientY-event.clientY)<16) {
+      click.preventDefault();
+      click.stopImmediatePropagation();
+    }
+    clear();
+  }, options);
+  window.setTimeout(clear, 600);
+}
+
 function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   useLayoutEffect(() => { hook?.(); }, []);
   // The SDK fans the sectors toward the upper left and puts the title above them.
-  const { innerWidth: width, innerHeight: height } = window;
+  const viewport=document.querySelector("[data-placing]");
+  const width=viewport?.clientWidth||innerWidth, height=viewport?.clientHeight||innerHeight;
   const x = Math.min(Math.max(props.x, Math.min(182, width / 2)), Math.max(width - 144, width / 2));
   const y = Math.min(Math.max(props.y, Math.min(208, height / 2)), Math.max(height - 96, height / 2));
   const pressedInMenu = useRef(false);
@@ -124,7 +148,7 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
         event.preventDefault();
         props.onClose();
       }}
-      onPointerUpCapture={ignoreOpeningRelease} onClickCapture={ignoreOpeningRelease}>
+      onPointerUpCapture={event=>{consumeMenuClick(event);ignoreOpeningRelease(event)}} onClickCapture={ignoreOpeningRelease}>
       <PieMenu {...props} x={x} y={y} />
     </div>,
     document.body,
@@ -177,10 +201,11 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
   showVector: boolean;
   amplifiers: AmplifierVisibility;
 }) {
-  const { id, classification, trackNumber, heading, speed, received, speedAvailable } = track;
-  const icon = useMemo(() => createStabilizedMarkerIcon(id, track.metadata?.sensor ? track.metadata.sensor + ' · ' + track.label : '', (
-    <SurfaceTrackSymbol radar={track.metadata?.sensor === 'RADAR'} {...{ classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable }} />
-  ), rotation), [id, track.label, track.metadata?.sensor, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable]);
+  const { id, classification, trackNumber, heading, speed, received, speedAvailable, courseAvailable, environment, entityStatus } = track;
+  const sensor = track.metadata?.sensor;
+  const icon = useMemo(() => createStabilizedMarkerIcon(id, sensor ? sensor + ' · ' + track.label : '', (
+    <SurfaceTrackSymbol track={track} {...{ rotation, selected, showVector, amplifiers }} />
+  ), rotation), [id, track.label, sensor, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable, courseAvailable, environment, entityStatus, track.trackPresentation]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
@@ -362,7 +387,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         || (event.target instanceof Element && event.target.closest('.custom-entity-icon'))) return;
       releasePoint.current = { x: event.clientX, y: event.clientY };
     }}>
-      {centerMenuOpen && <PositionedPieMenu x={window.innerWidth / 2} y={window.innerHeight / 2}
+      <Ruler viewport={viewportRef} project={positionAt} geo={{distance:distanceBetween,bearing:bearingBetween}}/>
+      {centerMenuOpen && <PositionedPieMenu x={(viewportRef.current?.clientWidth || innerWidth) / 2} y={(viewportRef.current?.clientHeight || innerHeight) / 2}
         title="MAP ACTION" keyboardNavigation onClose={onCloseCenterMenu}
         hapticEnabled={gestureSettings.hapticEnabled} glowIntensity={gestureSettings.glowIntensity}
         positionAt={positionAt} getOptions={getPieOptions} />}

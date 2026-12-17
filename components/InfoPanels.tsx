@@ -1,3 +1,5 @@
+import {InfoBox} from '../hmi/ui/Layout';
+import { Readout } from '../hmi/ui/Controls';
 import React from 'react';
 import { Entity, Position, PrototypeSettings } from '../types';
 import { distanceBetween, bearingBetween } from '../utils/geo';
@@ -6,8 +8,8 @@ import type { useGps } from '../utils/useGps';
 export function PositionFields({ position }: { position: Position }) {
   return (
     <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
-      <div><dt className="text-slate-300">Latitude</dt><dd className="font-mono">{position.lat.toFixed(5)}°</dd></div>
-      <div><dt className="text-slate-300">Longitude</dt><dd className="font-mono">{position.lon.toFixed(5)}°</dd></div>
+      <Readout label="Latitude" value={position.lat.toFixed(5)} unit="°"/>
+      <Readout label="Longitude" value={position.lon.toFixed(5)} unit="°"/>
     </dl>
   );
 }
@@ -23,7 +25,7 @@ export function OwnshipPanel({ ownship, prototypeSettings: settings, gps }: {
   ownship: Entity; origin: Position; prototypeSettings: PrototypeSettings; gps?: ReturnType<typeof useGps>;
 }) {
   const valid = !gps || gps.live;
-  return <section className={'flight-box own-box' + (gps ? ' gps-readout' : '')} aria-label="Ownship">
+  return <InfoBox className={'own-box' + (gps ? ' gps-readout' : '')} name="Ownship">
     <strong className={valid ? '' : 'stale'}>{gps ? (valid ? 'GPS ±' + Math.round(gps.fix.accuracy) + ' m' : gps.status)
       + ' · ' + gps.age + 's' : ownship.label}</strong>
     <div>{coordinates(ownship.position)}</div>
@@ -32,7 +34,7 @@ export function OwnshipPanel({ ownship, prototypeSettings: settings, gps }: {
       <span>{gps ? 'GS' : 'TAS'} <b>{valid ? display(ownship.speed) : '—'}</b> kt</span>
       <span><span className="alt-label">ALT </span>{valid ? display(ownship.altitude) : '—'} ft</span>
     </div>}
-  </section>;
+  </InfoBox>;
 }
 
 export function TargetPanel({ ownship, entity, onInspect }: {
@@ -42,10 +44,10 @@ export function TargetPanel({ ownship, entity, onInspect }: {
   const from = ownship.position, to = entity.position;
   const nm = distanceBetween(from.lat, from.lon, to.lat, to.lon) / 1852;
   const bearing = nm < .00001 ? '—' : degrees(bearingBetween(from.lat, from.lon, to.lat, to.lon));
-  return <button type="button" className="flight-box hook-box" aria-label={'Inspect ' + entity.label}
-    onClick={() => onInspect?.(entity.id)}>
+  return <InfoBox className="hook-box" name={'Inspect ' + entity.label}
+    onInspect={() => onInspect?.(entity.id)}>
     <strong>{entity.label}</strong>
     <div>{coordinates(entity.position)}</div>
     <div className="flight-data"><span>BRG {bearing}°T</span><span>DIST {nm.toFixed(2)} NM</span></div>
-  </button>;
+  </InfoBox>;
 }

@@ -71,15 +71,8 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({ filename, onClos
     }, [onClose]);
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 sm:p-6">
-            {/* Removed the backdrop-blur and darkened semi-transparent background as requested */}
-            <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
-
-            <div
-                className="relative bg-[#0b1121] border border-emerald-500/30 rounded-xl shadow-2xl shadow-black/80 w-full max-w-4xl max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-                style={{ transform: `scale(${uiScale})`, transformOrigin: 'center center' }}
-            >
+        <div className="full-panel">
+            <div className="flex flex-col h-full overflow-hidden">
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-emerald-900/50 bg-[#0f172a]">
                     <div className="flex items-center gap-2 text-slate-100">
