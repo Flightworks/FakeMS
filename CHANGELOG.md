@@ -2,6 +2,10 @@
  
  All notable changes to this project will be documented in this file.
 
+## [1.7.3] - Dev
+
+- While Sensor display is enabled, keep sharing fixed REAL marks during GPS acquisition or loss. No last fix or simulated position is substituted.
+
 ## [1.7.2] - Dev
 
 - Recover a silent or failing location watch with independent fresh requests and foreground recovery. Repeated coordinates with the same timestamp do not refresh the fix.

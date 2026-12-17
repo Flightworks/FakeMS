@@ -69,3 +69,5 @@ Install each application from its directory URL with Safari’s Add to Home Scre
 ### Separate Dev installations
 
 With both apps online under the same Dev login, select the mode first, then NAV → Pair Sensors PWA. Enter the eight digits under Liaison PWA on the separate display. The Dev relay carries released exercise data via Cloudflare. GPS and marks require an additional Sensor display action. Do not send sensitive data. Check for two different fresh timestamps and coordinates during travel. An amber LAST FIX is historical. Check precise location permissions and hardware if it persists. End PWA link before leaving the session. A change of mode resets the pairing. This does not discover peers on an offline LAN. The integrated panel remains available when both apps share a browser context.
+
+While Sensor display is enabled in REAL, a missing fix keeps the shared fixed marks available as relative origins. No last fix or moving objects are sent during the outage. Turning sharing off clears the mirror. This display data remains outside the UCI geographic service.

@@ -78,8 +78,13 @@ export function useDeviceDisplay(enabled: boolean, fix: import('./useGps').Fix |
     const channel = new BroadcastChannel('fakems.device-display.v1');
     const send = () => {
       const { fix, entities, marks } = view.current;
-      const rows = [...entities, ...marks];
-      const payload = fix ? { time: Date.now(), fix, rows: rows.map(e => ({ id: e.id, label: e.label, position:e.position, kind: 'type' in e ? e.type : 'point' })) } : null;
+      // A shared fixed mark remains valid without a current device position.
+      // Null payload still means the operator has stopped sharing altogether.
+      const rows = [
+        ...marks.map(({id,label,position})=>({id,label,position,kind:'point'})),
+        ...(fix ? entities.map(({id,label,position,type})=>({id,label,position,kind:type})) : []),
+      ];
+      const payload = {time:Date.now(), fix, rows};
       channel.postMessage(payload);
       releaseToPeer('display',payload);
     };
