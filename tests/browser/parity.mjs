@@ -110,6 +110,8 @@ async function desktopJourney(browser, url) {
     await transfer.dispose();
 
     await input.fill('Heading Up');
+    // Wait for outgoing suggestions to leave the palette before measuring the swipe target.
+    await expect(result).toHaveCount(0);
     const headingResult = page.locator('li').filter({ hasText: 'Heading Up' }).first();
     await headingResult.click({ trial: true });
     const { x, y, height } = await headingResult.boundingBox();
