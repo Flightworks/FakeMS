@@ -259,7 +259,7 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
         await choose('VIEW');
         await choose('SHOW AIS');
       } else {
-        await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
+        await expect(page.getByRole('button', { name: /^AIS(?! FILE)/ })).toHaveCount(1);
         const toggle = qakToggle(page);
         await toggle.tap();
         const qak = page.getByRole('group', { name: 'Quick Access Keys' });
@@ -348,7 +348,7 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
 
 test('the AIS PW shows simulated tracks at the current pan and zoom', async t => {
   const page = await openPage(t, { width: 900, height: 700 }, { search: '?nav=sim' });
-  await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^AIS(?! FILE)/ })).toHaveCount(1);
   await qakToggle(page).click();
   const qak = page.getByRole('group', { name: 'Quick Access Keys' });
   const off = page.getByRole('button', { name: 'AIS OFF' });

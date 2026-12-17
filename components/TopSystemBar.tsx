@@ -23,6 +23,9 @@ interface TopSystemBarProps {
   missionLabel?: string;
   focusLabel?: string;
   onExitFocus?: () => void;
+  onLoadAisFile?: () => void;
+  aisTrackCount?: number;
+  aisError?: string;
 }
 
 const ClockWidget = () => {
@@ -208,7 +211,8 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
-  mirror, onMirror, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
+  mirror, onMirror, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
+  onLoadAisFile, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
@@ -221,6 +225,12 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
       {layers && (['radar','ais'] as const).map(key =>
         <TouchKey label={key.toUpperCase()} subLabel={layers[key]?'ON':'OFF'} format="wide" key={key} className="pw" aria-pressed={layers[key]} data-tone={layers[key] ? 'green' : 'neutral'}
           onClick={() => toggleLayer(key)} />)}
+      {onLoadAisFile && (
+        <TouchKey label="AIS FILE" subLabel={aisError ? 'CONN FAIL' : aisTrackCount > 0 ? `${aisTrackCount}` : 'OFF'}
+          format="wide" className="pw" data-tone={aisError ? 'amber' : aisTrackCount > 0 ? 'green' : 'neutral'}
+          title={aisError ?? undefined}
+          onClick={onLoadAisFile} />
+      )}
     </KeyGroup>
     {navOpen && <div className="nav-tools">
       <NavigationTools mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />

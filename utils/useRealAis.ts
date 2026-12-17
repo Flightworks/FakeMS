@@ -114,16 +114,10 @@ export function useRealAis() {
     setIsConnected(false);
   }, []);
 
-  /** Lit un fichier `.nmea` local et ingère les positions qu'il contient. */
+  /** Lit le texte d'un fichier `.nmea` local et ingère les positions qu'il contient. */
   const loadFile = useCallback(
-    (file: File) => {
-      const reader = new FileReader();
-      reader.onerror = () => setError(`Lecture impossible de « ${file.name} ».`);
-      reader.onload = () => {
-        const text = typeof reader.result === 'string' ? reader.result : '';
-        setTracks(ingestNmeaText(text, storeRef.current!, Date.now(), assemblerRef.current!, FILE_SOURCE));
-      };
-      reader.readAsText(file, 'utf-8');
+    (text: string) => {
+      setTracks(ingestNmeaText(text, storeRef.current!, Date.now(), assemblerRef.current!, FILE_SOURCE));
     },
     [],
   );

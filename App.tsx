@@ -29,6 +29,7 @@ import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocal
 import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 import { newRoute, sampleStops, removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
 import { useExercisePlots, useDeviceDisplay } from './utils/useExercisePlots';
+import { useRealAis } from './utils/useRealAis';
 import { useGhostLayout } from './utils/useGhostLayout';
 import { getDestinationPoint } from './utils/geo';
 import { mapOffset } from './utils/navigation';
@@ -234,6 +235,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
+  const aisFileInputRef = useRef<HTMLInputElement>(null);
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
   const [mirror, setMirror] = useState(false);
@@ -241,11 +243,13 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
+  const realAis = useRealAis();
+  const realAisTracks = realAis.tracks;
   const displayEntities = useMemo(() =>
-    [...entities, ...peer.tracks, ...exercise].filter(entity => !hiddenTracks.has(entity.id)
+    [...entities, ...peer.tracks, ...exercise, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
       && (entity.type !== EntityType.ENEMY || systems.radar)
       && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar : systems.ais))),
-    [entities, peer.tracks, exercise, hiddenTracks, systems]);
+    [entities, peer.tracks, exercise, realAisTracks, hiddenTracks, systems]);
   const contacts = displayEntities.filter(isSurfaceTrack);
   const focusedContact = contacts.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
@@ -655,6 +659,14 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         )}
       </div>
 
+      <input ref={aisFileInputRef} type="file" accept=".nmea,.txt,.log" className="hidden"
+        onChange={async ev => {
+          const file = ev.target.files?.[0];
+          if (!file) return;
+          realAis.loadFile(await file.text());
+          ev.target.value = '';
+        }} />
+
       {frame ? <>
         <MissionPanel rehearsal={rehearsal} onReplay={() => startRehearsal(frame.mission)} onExit={exitRehearsal} />
         <div className="absolute left-3 top-3 flex gap-2">
@@ -697,6 +709,9 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
 
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
+            onLoadAisFile={() => aisFileInputRef.current?.click()}
+            aisTrackCount={realAisTracks.length}
+            aisError={realAis.error ?? undefined}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}
             missionOpen={missionOpen} onMission={() => toggleWidget('mission')}
