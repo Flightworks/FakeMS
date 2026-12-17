@@ -15,6 +15,7 @@ interface TopSystemBarProps {
   setOwnship: React.Dispatch<React.SetStateAction<Entity>>;
   mirror?: boolean;
   onMirror?: () => void;
+  onSensors?: () => void;
   gps?: ReturnType<typeof useGps>;
   navOpen?: boolean;
   onNav?: () => void;
@@ -42,9 +43,10 @@ const ClockWidget = () => {
   );
 };
 
-const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror }: {
+const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, onSensors }: {
   mirror?: boolean;
   onMirror?: () => void;
+  onSensors?: () => void;
   gps?: ReturnType<typeof useGps>;
   navMode: NavMode;
   setNavMode: (mode: NavMode) => void;
@@ -52,6 +54,10 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
   setOwnship: React.Dispatch<React.SetStateAction<Entity>>;
   onClose: () => void;
 }) => {
+  const [offlineReady, setOfflineReady] = useState(false);
+  useEffect(()=>{
+    if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(()=>setOfflineReady(true));
+  },[]);
   const [tempHdg, setTempHdg] = useState<string>('0');
   const [tempSpd, setTempSpd] = useState<string>('120');
   const [tempTrn, setTempTrn] = useState<string>('3');
@@ -110,13 +116,17 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
       title={navMode===NavMode.SIM?'Sim Toolbox':'Device location'}>
       <div className="nav-fields">
       <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
+      {onSensors && <div className="flex items-center justify-between gap-2">
+        <SigmaButton onClick={onSensors}>Open Sensors</SigmaButton>
+        <span className="text-xs text-slate-300">{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
+      </div>}
       {navMode === NavMode.REAL ? <>
         <p role="status" className="text-sm text-slate-100">{gps?.status}</p>
         <p className="text-xs text-slate-300">Device location stays on this device. Street map requests reveal the viewed area to OpenStreetMap.</p>
         <SigmaButton onClick={gps?.retry}>Retry location</SigmaButton>
         {onMirror && <>
           <SigmaButton onClick={onMirror} aria-pressed={mirror}>Sensor display · {mirror ? 'On' : 'Off'}</SigmaButton>
-          <p className="text-xs text-slate-300">Shares position and marks with same-origin tabs on this device for this REAL session.</p>
+          <p className="text-xs text-slate-300">Turn on to share GPS and marks for this REAL session. On iPad use Open Sensors here to keep both views in the same app.</p>
         </>}
       </> : <>
       <div className="flex flex-col gap-1">
@@ -208,7 +218,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
-  mirror, onMirror, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
+  mirror, onMirror, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
@@ -223,7 +233,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
           onClick={() => toggleLayer(key)} />)}
     </KeyGroup>
     {navOpen && <div className="nav-tools">
-      <NavigationTools mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
+      <NavigationTools onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
     </div>}
   </div>;
 }

@@ -2,6 +2,12 @@
  
  All notable changes to this project will be documented in this file.
 
+## [1.7.1] - Dev
+
+- Cache the directory URL for offline use and normalize redirected navigation responses for WebKit.
+- Draw scenario air contacts with the same symbol generator as other tracks.
+- In the paired build, open Sensors from NAV. Tap ownship for Point AZ/DIST. REAL position sharing remains opt-in.
+
 ## [1.7.0] - Review candidate
 
 - Unify keys, field states and inspectors. Move NAV by its header. Mission and Routes share space with the map.
