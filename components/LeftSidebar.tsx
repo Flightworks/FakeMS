@@ -107,9 +107,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 export function VersionPanel({onClose}:{onClose:()=>void}){
   return <section className="full-panel">
     <header><h2>FakeMS · {packageData.version}</h2>
-      <a href="?hmi=catalog" target="_blank" rel="noopener">HMI catalogue ↗</a>
       <button aria-label="Close changelog" onClick={onClose}><X/></button>
     </header>
+    <nav className="review-links" aria-label="Catalogues">
+      <a href="?hmi=catalog" target="_blank" rel="noopener">HMI catalogue ↗</a>
+      <a href="?symbols=catalog" target="_blank" rel="noopener">Track symbols ↗</a>
+    </nav>
     <pre className="whitespace-pre-wrap">{changelogRaw}</pre>
   </section>;
 }

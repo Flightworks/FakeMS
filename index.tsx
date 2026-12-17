@@ -18,10 +18,16 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-const Catalog=React.lazy(()=>import('./components/Catalog'));
-const root = ReactDOM.createRoot(rootElement);
-root.render(
+const HmiCatalog = React.lazy(() => import('./components/Catalog'));
+const SymbolCatalog = React.lazy(() => import('./components/TrackSymbolPreview'));
+const query = new URLSearchParams(location.search);
+const Screen = query.get('hmi') === 'catalog' ? HmiCatalog
+  : query.get('symbols') === 'catalog' ? SymbolCatalog : App;
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    {new URLSearchParams(location.search).get("hmi")==="catalog" ? <React.Suspense fallback="Loading…"><Catalog/></React.Suspense> : <App/>}
+    <React.Suspense fallback={<p role="status" className="text-white">Loading…</p>}>
+      <Screen />
+    </React.Suspense>
   </React.StrictMode>
 );

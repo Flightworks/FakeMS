@@ -101,3 +101,5 @@
 .catalog summary{line-height:44px}
 .catalog .segments{flex-wrap:wrap}
 .catalog progress{max-width:90px}
+.review-links {display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
+.review-links a {display:inline-flex;align-items:center;min-height:var(--hmi-hit);padding:0 12px;border:var(--hmi-line);border-radius:var(--sigma-radius);background:var(--sigma-surface);color:var(--sigma-accent);font-size:14px}
