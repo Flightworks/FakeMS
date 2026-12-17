@@ -31,7 +31,7 @@ export function OwnshipPanel({ ownship, prototypeSettings: settings, gps }: {
     <div>{coordinates(ownship.position)}</div>
     {settings.ownshipShowDetails && <div className="flight-data">
       <span>{gps ? 'COG' : 'HDG'} <b>{valid ? degrees(ownship.heading) : '—'}</b>°T</span>
-      <span>{gps ? 'GS' : 'TAS'} <b>{display(ownship.speed)}</b> kt</span>
+      <span>{gps ? 'GS' : 'TAS'} <b>{valid ? display(ownship.speed) : '—'}</b> kt</span>
       <span><span className="alt-label">ALT </span>{valid ? display(ownship.altitude) : '—'} ft</span>
     </div>}
   </InfoBox>;
