@@ -18,4 +18,8 @@ Serve the paired apps on a trusted origin in the same browser profile. In SIM, e
 
 Simulated air contacts remain available in REAL. **RADAR** shows air tracks and **AIS** shows maritime tracks. These fixtures and incoming plots are fictional. A track will expire shortly after its producer stops sending updates.
 
+## AIS feed
+
+FakeMS can ingest real AIS traffic and show it as local surface tracks on the map. The **AIS FILE** button in the top bar loads an NMEA 0183 recording (`.nmea`, `.txt` or `.log`): `!AIVDM`/`!AIVDO` sentences of types 1, 2 and 3 (Class A positions) and type 5 (static data, vessel name) are decoded. Class B messages (types 18/19/24), SAR beacons (type 14) and other sentence types are silently ignored. Alternatively, append `?ais=wss://ais.openwaters.io/v1/stream` to the URL to follow a live feed — anonymous, no API key. Vessels expire 120 seconds after their last update. AIS tracks stay local to the page; nothing is emitted on the UCI bus.
+
 [Interface guide](03-interface-guide.md) · [Scratchpad](05-scratchpad-guide.md)
