@@ -126,3 +126,69 @@ export function parseAisSentence(sentence: string): AisFix | null {
 
   return null;
 }
+
+/** Compute the NMEA XOR checksum of a line's body (the part after '!' and before '*'). */
+export function nmeaChecksumCompute(body: string): string {
+  let xor = 0;
+  for (const ch of body) xor ^= ch.charCodeAt(0);
+  return xor.toString(16).toUpperCase().padStart(2, '0');
+}
+
+interface MultiPartSession {
+  parts: Map<number, string>;
+  channel: string;
+  expected: number;
+  type: number;
+  mmsi: number;
+}
+
+/** Reassemble fragmented AIVDM messages (types split across 2-3 sentences).
+ *
+ * Each fragment carries its own valid checksum; once every part is present the
+ * payloads are concatenated, a fresh checksum is computed on the rebuilt
+ * sentence, and the result is parsed like a single-part sentence.
+ */
+export class FragmentAssembler {
+  private pending = new Map<string, MultiPartSession>();
+
+  /** Ingest one NMEA sentence. Returns null until the message is complete. */
+  ingest(line: string): AisFix | null {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('!AIVDM') && !trimmed.startsWith('!AIVDO')) return null;
+    if (!nmeaChecksumOk(trimmed)) return null;
+
+    const fields = trimmed.split(',');
+    const count = Number.parseInt(fields[1], 10);
+    const partNum = Number.parseInt(fields[2], 10);
+
+    // Session key: channel + multi-part id (fields[3]) uniquely identifies the
+    // fragmented message across its parts; type/MMSI live only in part 1's
+    // payload so they cannot be used as a key here.
+    const id = Number.parseInt(fields[3], 10);
+    const channel = fields[4];
+    const payload = fields[5];
+    if (!Number.isFinite(count) || count === 1 || !Number.isFinite(partNum) || partNum < 1 || partNum > count)
+      return null;
+    if (!Number.isFinite(id)) return null;
+
+    const key = `${channel}|${count}|${id}`;
+
+    let session = this.pending.get(key);
+    if (!session) {
+      session = { parts: new Map(), channel, expected: count, type: -1, mmsi: -1 };
+      this.pending.set(key, session);
+    } else if (session.expected !== count || session.channel !== channel) {
+      return null;
+    }
+    session.parts.set(partNum, payload);
+    if (session.parts.size < session.expected) return null;
+
+    let rebuilt = '';
+    for (let i = 1; i <= session.expected; i++) rebuilt += session.parts.get(i)!;
+    this.pending.delete(key);
+
+    const rebuiltLine = `!AIVDM,1,1,,A,${rebuilt},0*${nmeaChecksumCompute(`AIVDM,1,1,,A,${rebuilt},0`)}`;
+    return parseAisSentence(rebuiltLine);
+  }
+}
+
