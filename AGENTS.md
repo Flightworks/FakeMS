@@ -69,3 +69,7 @@ FakeMS is the Bootstrap HMI reference. Preserve the existing layout, gestures, f
 ## Cross-repository SDK feedback workflow
 
 The canonical cross-repository workflow is documented in [SIGMA AGENTS.md](https://github.com/Flightworks/Sigma/blob/main/AGENTS.md#cross-repository-sdk-feedback-workflow). Apply it when deciding whether a change belongs in this app or the SDK. In particular, link shared SDK requests to SIGMA, keep application-only behavior here, and record the SDK version and integration evidence for each affected adoption. Retain FakeMS-specific HMI reference and regression requirements. All shared SDK evaluation examples must remain synthetic and non-operational.
+
+## Post-merge integration deployment
+
+When merging to main, the merging agent must arrange a central Dev rebuild and publication from the SIGMA main branch, using the current main revisions of the three paired repositories. PR updates run tests only. No polling or deployment credentials in this repository. Follow the central SIGMA AGENTS.md deployment handoff. Batch related merges only when coordinated. Record the deployment evidence or report **Dev deployment pending** with the blocker and next action in the issue/PR and handoff. Never infer deployment from a successful merge or CI. Stable promotion requires explicit owner approval after Dev validation. The existing public GitHub Pages workflow remains independent and must not be changed by this process.
