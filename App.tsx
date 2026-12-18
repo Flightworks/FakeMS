@@ -83,6 +83,12 @@ function initialMode() {
   return bootstrapMode || params.has('sigma') || params.get('nav') === 'sim' ? NavMode.SIM : NavMode.REAL;
 }
 
+/** `?ais=wss://…` (documenté) ou `ws://…` (banc d'essai local). Null si absent ou invalide. */
+function aisUrlFromSearch(): string | null {
+  const raw = new URLSearchParams(location.search).get('ais');
+  return raw && /^wss?:\/\//.test(raw) ? raw : null;
+}
+
 const App: React.FC = () => {
   const [mode, setMode] = useState(initialMode);
   const gps = useGps(mode === NavMode.REAL);
@@ -234,7 +240,9 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
-  const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
+  const [systems, setSystems] = useState<SystemStatus>(() => ({
+    radar: true, adsb: true, ais: aisUrlFromSearch() !== null, eots: true,
+  }));
   const aisFileInputRef = useRef<HTMLInputElement>(null);
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
@@ -245,6 +253,18 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
   const realAis = useRealAis();
   const realAisTracks = realAis.tracks;
+  // Démarre le flux AIS réel demandé dans l'URL (`?ais=wss://…`) : une seule
+  // connexion à la fois, fermée au démontage ou au changement d'URL. Sans
+  // paramètre, aucune connexion n'est ouverte (l'AIS reste disponible via
+  // le fichier local).
+  useEffect(() => {
+    const aisUrl = new URL(window.location.href).searchParams.get('ais');
+    if (!aisUrl || !/^wss?:\/\//.test(aisUrl)) return;
+    realAis.connect(aisUrl);
+    return () => realAis.disconnect();
+    // connect/disconnect sont stables (useCallback) : l'effet ne relance que
+    // si l'URL demandée change.
+  }, [realAis.connect, realAis.disconnect]);
   const displayEntities = useMemo(() =>
     [...entities, ...peer.tracks, ...exercise, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
       && (entity.type !== EntityType.ENEMY || systems.radar)

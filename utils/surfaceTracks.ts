@@ -16,6 +16,9 @@ export interface SurfaceTrack extends Entity {
   trackNumber: number;
   classification: SurfaceClassification;
   heading: number;
+  /** Course over ground (AIS COG), when known — drives the speed vector. The
+   * ship's true heading stays in `heading`; they can disagree (drift, turn). */
+  course?: number;
   speed: number;
   observedAt?: string;
   received?: true;

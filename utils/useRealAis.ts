@@ -96,14 +96,27 @@ export function useRealAis() {
         return;
       }
       wsRef.current = ws;
+      // L'abonnement n'est envoyé qu'une fois la socket ouverte : un envoi
+      // pendant CONNECTING lèverait InvalidStateError.
+      ws.onopen = () => {
+        try {
+          ws.send(JSON.stringify({ type: 'subscribe', bbox: OPEN_WATERS_BBOX }));
+          setIsConnected(true);
+        } catch {
+          setError('Abonnement Open Waters impossible.');
+          ws.close();
+        }
+      };
       ws.onmessage = (message) => ingestSentences(nmeaPhrasesFromFrame(String(message.data)), OPEN_WATERS_SOURCE);
       ws.onerror = () => setError('Flux AIS réel indisponible (connexion).');
       ws.onclose = () => {
-        wsRef.current = null;
-        setIsConnected(false);
+        // Ne pas laisser la fermeture d'une ancienne socket effacer une
+        // nouvelle connexion établie entre-temps.
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+          setIsConnected(false);
+        }
       };
-      ws.send(JSON.stringify({ type: 'subscribe', bbox: OPEN_WATERS_BBOX }));
-      setIsConnected(true);
     },
     [ingestSentences],
   );

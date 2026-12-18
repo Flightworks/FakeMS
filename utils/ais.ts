@@ -22,12 +22,16 @@ export type AisFix = {
 };
 
 /**
- * ITU-R M.1371 six-bit alphabet (the same table for the payload and for text
- * fields like the ship name). The displayed character is the table entry at the
- * value's index; a character is encoded to its index in this string. NB the
- * space is entry 48, NOT ASCII 32.
+ * ITU-R M.1371 six-bit alphabet for TEXT fields (ship name, destination, …):
+ * values 0..31 are ASCII 64..95 ('@'..'_', with '@' = 0 used as padding), values
+ * 32..63 are ASCII 32..63 (' '..'?', space = 32). This is the table in
+ * Recommendation ITU-R M.1371 (text encoding), distinct from the payload
+ * character set ('0'..'W', '`'..'w' handled by `bits6Value`).
  */
-const SIXBIT = "0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./";
+function textChar(value: number): string {
+  if (value < 0 || value > 63) return '';
+  return String.fromCharCode(value < 32 ? value + 64 : value);
+}
 
 /** Decode one 6-bit payload character (wire armour) to its integer value, or -1
  * if outside the ITU-R M.1371 set. '0'..'W' (ASCII 48..87) encode values 0..39;
@@ -37,12 +41,6 @@ function bits6Value(ch: string): number {
   if (code >= 48 && code <= 87) return code - 48; // '0'..'W' -> 0..39
   if (code >= 96 && code <= 119) return code - 56; // '`'..'w' -> 40..63
   return -1;
-}
-
-/** Text-field alphabet. The ship name is stored as 6-bit values that map to this
- * table; entry 48 is the space (NOT ASCII 32). */
-function textChar(value: number): string {
-  return SIXBIT[value] ?? '';
 }
 
 /** Expand a 6-bit payload into a string of '0'/'1' (MSB-first), or null on a bad char. */
@@ -91,6 +89,10 @@ export function parseAisSentence(sentence: string): AisFix | null {
   const type = takeAsInt(bits, 0, 6);
   if (type === 1 || type === 2 || type === 3) {
     // --- Position report ---
+    // A position report is 168 useful bits. A shorter payload (truncated or
+    // garbage sentence with a valid checksum) must not reach the store: field
+    // extraction would read past the end and yield NaN / wrong values.
+    if (bits.length < 168) return null;
     const mmsi = takeAsInt(bits, 8, 30);
     const sogRaw = takeAsInt(bits, 50, 10);
     const lonRaw = takeAsInt(bits, 61, 28);
@@ -102,19 +104,27 @@ export function parseAisSentence(sentence: string): AisFix | null {
     const missingLon = lonRaw === 181 * LON_SCALE;
     const latitude = missingLat ? undefined : (latRaw >= SIGN_LAT ? latRaw - NEG27 : latRaw) / LAT_SCALE;
     const longitude = missingLon ? undefined : (lonRaw >= SIGN_LON ? lonRaw - NEG28 : lonRaw) / LON_SCALE;
+    // Geodetic bounds: a decoded pair outside them is garbage. A genuine
+    // position at (0, 0) stays valid (Number.isFinite and the bounds allow it).
+    const latOk = latitude === undefined || (Number.isFinite(latitude) && latitude >= -90 && latitude <= 90);
+    const lonOk = longitude === undefined || (Number.isFinite(longitude) && longitude >= -180 && longitude <= 180);
+    if (!latOk || !lonOk) return null;
     return {
       type,
       mmsi,
       latitude,
       longitude,
       sog: sogRaw >= 1023 ? undefined : sogRaw / 10,
-      cog: cogRaw === 3600 ? 360 : cogRaw / 10,
+      cog: cogRaw === 3600 ? undefined : cogRaw / 10,
       heading: hdgRaw === 511 ? undefined : hdgRaw,
     };
   }
 
   if (type === 5) {
     // --- Static data (single-part; multi-part handled upstream) ---
+    // A static report is 424 useful bits: the ship name field ends at bit 232
+    // and the destination at bit 422. Truncated fields would decode garbage.
+    if (bits.length < 424) return null;
     const mmsi = takeAsInt(bits, 8, 30);
     const chars: string[] = [];
     for (let i = 0; i < 20; i++) {
