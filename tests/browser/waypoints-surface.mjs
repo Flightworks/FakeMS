@@ -481,7 +481,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await expect(direct).toContainText('SIM 201');
   await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
   await expect(nav).toBeVisible();
@@ -495,7 +495,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await page.mouse.up();
   await expect(page.getByTitle('Recenter Map on Ownship')).toBeVisible();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
@@ -505,7 +505,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
 
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('HIDE');
   await expect(contact).toHaveCount(0);
 
