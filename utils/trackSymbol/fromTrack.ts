@@ -29,7 +29,10 @@ export function symbolInputFromSurfaceTrack(track: SurfaceTrack, context: TrackS
     domain: presentation?.domain,
     sensor: typeof sensor === 'string' ? sensor : undefined,
     trackNumber: track.trackNumber,
-    courseDeg: track.heading,
+    // Le vecteur vitesse suit la route fond (AIS COG) quand elle est connue,
+    // sinon le cap vrai (heading). Le COG et le cap peuvent différer (dérive,
+    // virages) : le cap reste le cap, la route gouverne le vecteur.
+    courseDeg: track.course ?? track.heading,
     speedKt: track.speed,
     speedAvailable: track.speedAvailable,
     courseAvailable: track.courseAvailable,

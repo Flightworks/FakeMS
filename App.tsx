@@ -1,3 +1,4 @@
+import { AirplanLayer, useAirplan } from './components/Airplan';
 import {useIdentification} from './utils/useIdentification';
 import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
@@ -31,6 +32,8 @@ import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocal
 import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 import { newRoute, sampleStops, removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
 import { useExercisePlots, useDeviceDisplay } from './utils/useExercisePlots';
+import { useAisDisplay } from './utils/useAisDisplay';
+import { useRealAis } from './utils/useRealAis';
 import { useGhostLayout } from './utils/useGhostLayout';
 import { getDestinationPoint } from './utils/geo';
 import { mapOffset } from './utils/navigation';
@@ -235,7 +238,10 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
-  const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
+  const [systems, setSystems] = useState<SystemStatus>(() => ({
+    radar: true, adsb: true, ais: false, eots: true,
+  }));
+  const aisFileInputRef = useRef<HTMLInputElement>(null);
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
   const pair = useDisplaySession();
@@ -271,18 +277,27 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     const timer = setInterval(send, 1000);
     return () => { clearInterval(timer); status.postMessage(null); status.close(); };
   }, [real, mirror, gps.live]);
-  const broadcasts = entities.filter(e => !hiddenTracks.has(e.id)
-    && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
+  const airplan=useAirplan(shared && !frame && !['oms','owp-geographic'].includes(new URLSearchParams(location.search).get('sigma') ?? ''),peer.zone,peer.saveZone);
+  const broadcasts = entities.filter(e => (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
-  useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities);
-  const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
+  function locateTrack(id: string) {
+    if (frame || !displayEntities.some(e=>e.id===id)) return;
+    setFocusId(id);
+    inspectEntity(id);
+  }
+  useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities, locateTrack);
+  const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems, locateTrack);
+  const realAis = useRealAis();
+  const realAisTracks = realAis.tracks;
+  const aisDisplay=useAisDisplay(realAisTracks,!!realAis.error,locateTrack);
+  const [fileError,setFileError]=useState('');
   const displayEntities = useMemo(() =>
-    [...entities, ...peer.tracks, ...exercise].filter(entity => !hiddenTracks.has(entity.id)
+    [...entities, ...peer.tracks, ...exercise.tracks, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
       && (entity.type !== EntityType.ENEMY || systems.radar)
       && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar : systems.ais))),
-    [entities, peer.tracks, exercise, hiddenTracks, systems]);
+    [entities, peer.tracks, exercise.tracks, realAisTracks, hiddenTracks, systems]);
   const contacts = displayEntities.filter(isSurfaceTrack);
-  const focusedContact = contacts.find(track => track.id === focusId);
+  const focusedContact = displayEntities.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
   const directWaypoint = directTo?.kind === 'waypoint' ? waypoints.find(point => point.id === directTo.id) : undefined;
   const destination = directWaypoint?.position ?? directContact?.position;
@@ -665,7 +680,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             routeLabels={routeLabels}
             onAddStop={addStop}
             onCreateWaypoint={createWaypoint}
-            onPlaceWaypoint={movingWaypointId ? placeWaypoint : undefined}
+            zoneLayer={<AirplanLayer first={airplan.first} bounds={airplan.bounds} label={airplan.label}/>}
+            onPlaceWaypoint={airplan.place ?? (movingWaypointId ? placeWaypoint : undefined)}
             onToggleSurfaceTracks={() => toggleSystem('ais')}
             onPlaceSurfaceTracks={placeSurfaceTracks}
             onInspectPosition={position => { setMissionOpen(false); setNavOpen(false); setRoutesOpen(false); setInspection({ position }); }}
@@ -695,6 +711,20 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           />
         )}
       </div>
+
+      {airplan.panel}
+      <input ref={aisFileInputRef} type="file" accept=".nmea,.txt,.log" className="hidden"
+        onChange={async ev => {
+          const file = ev.target.files?.[0];
+          if (!file) return;
+          ev.target.value = '';
+          try {
+            if (file.size>5000000) throw new Error();
+            realAis.loadFile(await file.text());
+            setFileError('');
+            setSystems(prev=>({...prev,ais:true}));
+          } catch {setFileError('Cannot read file (5 MB maximum)');}
+        }} />
 
       {frame ? <>
         <MissionPanel rehearsal={rehearsal} onReplay={() => startRehearsal(frame.mission)} onExit={exitRehearsal} />
@@ -739,7 +769,24 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
             pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
+            onZone={airplan.open ? ()=>{setNavOpen(false); setInspection(null); airplan.open?.();} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
+            onLoadAisFile={() => aisFileInputRef.current?.click()}
+            aisTrackCount={realAisTracks.length}
+            aisError={fileError || realAis.error || undefined}
+            aisControls={<>
+              <SigmaButton onClick={()=>{
+                if (realAis.isConnected) {realAis.disconnect();aisDisplay.setShared(false);return;}
+                setFileError('');
+                setSystems(prev=>({...prev,ais:true}));
+                realAis.connect();
+              }}>{realAis.isConnected?'Stop live AIS':'Live AIS · Open Waters · Toulon'}</SigmaButton>
+              {bootstrapMode && <SigmaButton aria-pressed={aisDisplay.shared} onClick={()=>aisDisplay.setShared(!aisDisplay.shared)}>
+                Share AIS locally · {aisDisplay.shared?'On':'Off'}
+              </SigmaButton>}
+              <p role="status">{fileError || realAis.error || (realAis.isConnected?'Live':realAisTracks.length?'File / last fixes':'No external positions')}
+                {aisDisplay.shared && ' · Same browser only'}</p>
+            </>}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}
             missionOpen={missionOpen} onMission={() => toggleWidget('mission')}
@@ -806,7 +853,15 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       {entityInspection && selectedSurfaceTrack && (
         <ContactPanel key={selectedSurfaceTrack.id} track={selectedSurfaceTrack} classifying={entityInspection?.classifying === true}
           onClose={() => setInspection(null)}
-          onClassify={classification => setEntities(previous => previous.map(entity =>
+          aisNote={selectedSurfaceTrack.id.startsWith('ais-') ? aisDisplay.notes.get(selectedSurfaceTrack.id) ?? '' : undefined}
+          onNote={(note,expected)=>aisDisplay.annotate(selectedSurfaceTrack.id,note,expected)}
+          editablePeer={!!exercise.ownerOf(selectedSurfaceTrack.id)}
+          pending={exercise.pending} feedback={exercise.feedback(selectedSurfaceTrack.id)}
+          onDetails={bootstrapMode && (!selectedSurfaceTrack.received || exercise.ownerOf(selectedSurfaceTrack.id))
+            ? () => exercise.details(selectedSurfaceTrack.received || real ? selectedSurfaceTrack.id : 'fakems/'+selectedSurfaceTrack.id)
+            : undefined}
+          onClassify={classification => selectedSurfaceTrack.received ? exercise.change(selectedSurfaceTrack, classification)
+            : setEntities(previous => previous.map(entity =>
             isSurfaceTrack(entity) && entity.id === selectedSurfaceTrack.id ? { ...entity, classification } : entity))}
           onAdd={() => addStop(selectedSurfaceTrack.position, selectedSurfaceTrack.id)}
           onDirectTo={() => handleDirectTo(selectedSurfaceTrack.id)}
@@ -825,6 +880,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       {entityInspection && selectedEntity && !selectedSurfaceTrack && (
         <Toolbox onClose={() => setInspection(null)} title={selectedEntity.label}>
           <span className="mission-kicker">Simulated · {selectedEntity.type}</span>
+          {bootstrapMode && selectedEntity.type===EntityType.ENEMY &&
+            <SigmaButton onClick={()=>exercise.details(real ? selectedEntity.id : 'fakems/'+selectedEntity.id)}>Show in Sensors</SigmaButton>}
           <PositionFields position={selectedEntity.position} />
           <div className="flex gap-2">
             <SigmaButton onClick={() => addStop(selectedEntity.position, selectedEntity.id)}>Add to route</SigmaButton>

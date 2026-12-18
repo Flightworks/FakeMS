@@ -55,6 +55,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   fresh?: boolean;
   gpsFix?: Fix | null;
   trail?: Position[][];
+  zoneLayer?: React.ReactNode;
   onMapStatus?: (value: string) => void;
   centerMenuOpen?: boolean;
   onCloseCenterMenu?: () => void;
@@ -208,12 +209,12 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
   const sensor = track.metadata?.sensor;
   const icon = useMemo(() => createStabilizedMarkerIcon(id, sensor ? sensor + ' · ' + track.label : '', (
     <SurfaceTrackSymbol track={track} {...{ rotation, selected, showVector, amplifiers }} />
-  ), rotation), [id, track.label, sensor, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable, courseAvailable, environment, entityStatus, track.trackPresentation]);
+  ), rotation), [id, track.label, sensor, classification, trackNumber, heading, track.course, speed, rotation, selected, showVector, amplifiers, received, speedAvailable, courseAvailable, environment, entityStatus, track.trackPresentation]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
   onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
@@ -416,6 +417,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           return (
           <>
             <MapReference mapRef={mapRef} />
+            {zoneLayer}
             {real && gpsFix && fresh && <Circle center={[gpsFix.position.lat, gpsFix.position.lon]} radius={gpsFix.accuracy}
               interactive={false} pathOptions={{ color: '#67e8f9', fillOpacity: .12, weight: 1 }} />}
             {trail.length > 0 && <Trail segments={trail} west={ownship.position.lon < 0} />}

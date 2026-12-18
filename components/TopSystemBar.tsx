@@ -15,6 +15,8 @@ interface TopSystemBarProps {
   setOwnship: React.Dispatch<React.SetStateAction<Entity>>;
   mirror?: boolean;
   onMirror?: () => void;
+  aisControls?: React.ReactNode;
+  onZone?: () => void;
   onSensors?: () => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
@@ -25,6 +27,9 @@ interface TopSystemBarProps {
   missionLabel?: string;
   focusLabel?: string;
   onExitFocus?: () => void;
+  onLoadAisFile?: () => void;
+  aisTrackCount?: number;
+  aisError?: string;
 }
 
 const ClockWidget = () => {
@@ -44,9 +49,11 @@ const ClockWidget = () => {
   );
 };
 
-const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, pair, onSensors }: {
+const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, pair, aisControls, onZone, onSensors }: {
   mirror?: boolean;
   onMirror?: () => void;
+  aisControls?: React.ReactNode;
+  onZone?: () => void;
   onSensors?: () => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
@@ -119,9 +126,11 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
       <div className="nav-fields">
       <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
       {onSensors && <div className="flex items-center justify-between gap-2">
+        {onZone && <SigmaButton onClick={onZone}>Zone</SigmaButton>}
         <SigmaButton onClick={onSensors}>Open Sensors</SigmaButton>
         <span className="text-xs text-slate-300">{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
       </div>}
+      {aisControls}
       {pair && <>
         <SigmaButton onClick={pair.toggle}>{pair.code?'End PWA link':'Pair Sensors PWA'}</SigmaButton>
         {pair.code && <strong role="status" className="text-white">PWA · {pair.code} · {pair.state || 'connecting'}</strong>}
@@ -225,7 +234,8 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
-  mirror, onMirror, pair, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus }: TopSystemBarProps) {
+  mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
+  onLoadAisFile, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
@@ -238,9 +248,15 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
       {layers && (['radar','ais'] as const).map(key =>
         <TouchKey label={key.toUpperCase()} subLabel={layers[key]?'ON':'OFF'} format="wide" key={key} className="pw" aria-pressed={layers[key]} data-tone={layers[key] ? 'green' : 'neutral'}
           onClick={() => toggleLayer(key)} />)}
+      {onLoadAisFile && (
+        <TouchKey label="AIS FILE" subLabel={aisError ? 'CONN FAIL' : aisTrackCount > 0 ? `${aisTrackCount}` : 'OFF'}
+          format="wide" className="pw" data-tone={aisError ? 'amber' : aisTrackCount > 0 ? 'green' : 'neutral'}
+          title={aisError ?? undefined}
+          onClick={onLoadAisFile} />
+      )}
     </KeyGroup>
     {navOpen && <div className="nav-tools">
-      <NavigationTools pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
+      <NavigationTools aisControls={aisControls} onZone={onZone} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
     </div>}
   </div>;
 }
