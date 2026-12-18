@@ -277,7 +277,6 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       ? [
           { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
           { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
-          { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') },
         ]
       : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
 
@@ -285,13 +284,20 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
         action: () => onAddStop(position, subject?.id) });
     }
+    if (localWaypoint) {
+      // Destructive action kept last, away from the frequent actions, flagged danger.
+      waypointOptions.push({ label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') });
+    }
 
     const centerOption: PieMenuOption = {
       label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
     };
+    // CENTER always leads its ring so its direction is constant across every context.
     const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
-      { label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks },
       centerOption,
+      {
+        label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks,
+      },
       {
         label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
@@ -305,21 +311,38 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
       viewOptions.push({label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true)});
     }
+
+    // Track actions are grouped on the TRACK ring so NAV keeps 3 constant items in every context.
+    const trackOptions: PieMenuOption[] = [];
     if (contact && onContactAction) {
-      viewOptions.push(
+      if (localContact) {
+        trackOptions.push({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
+      }
+      trackOptions.push(
         { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
         { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
       );
+      if (onAddStop) {
+        trackOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
+          action: () => onAddStop(position, subject?.id) });
+      }
     }
 
     // The order fixes the angle of each category in all contexts.
-    return [
-      { label: 'INFO', icon: Info, action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position) },
-      localContact && onContactAction
-        ? { label: 'TRACK', icon: Pencil, subOptions: [{ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }, ...waypointOptions.slice(1)] }
-        : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
-      { label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions },
-    ];
+    const infoOption: PieMenuOption = {
+      label: 'INFO', icon: Info,
+      action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position),
+    };
+    const slots: PieMenuOption[] = [infoOption];
+    if (!ownshipMenu) {
+      slots.push(
+        trackOptions.length > 0
+          ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
+          : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      );
+    }
+    slots.push({ label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions });
+    return slots;
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
