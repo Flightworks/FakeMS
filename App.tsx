@@ -294,12 +294,24 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems, locateTrack);
   const aisDisplay=useAisDisplay(realAisTracks,!!realAis.error,locateTrack);
   const [fileError,setFileError]=useState('');
-  const displayEntities = useMemo(() =>
-    [...entities, ...peer.tracks, ...exercise.tracks, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
-      && (entity.type !== EntityType.ENEMY || systems.radar)
-      && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar
-        : systems.ais && (!externalAis || entity.id.startsWith('ais-'))))),
-    [entities, peer.tracks, exercise.tracks, realAisTracks, externalAis, hiddenTracks, systems]);
+  const { displayEntities, lastHiddenId } = useMemo(() => {
+    const visible: Entity[] = [];
+    const hidden = new Set<string>();
+    for (const entity of [...entities, ...peer.tracks, ...exercise.tracks, ...realAisTracks]) {
+      if (entity.type === EntityType.ENEMY && !systems.radar) continue;
+      if (isSurfaceTrack(entity)) {
+        const enabled = entity.metadata?.sensor === 'RADAR' ? systems.radar
+          : systems.ais && (!externalAis || entity.id.startsWith('ais-'));
+        if (!enabled) continue;
+      }
+      if (hiddenTracks.has(entity.id)) hidden.add(entity.id);
+      else visible.push(entity);
+    }
+    // Preserve hide order while skipping expired, withdrawn and inactive sources.
+    let lastHiddenId: string | undefined;
+    for (const id of hiddenTracks) if (hidden.has(id)) lastHiddenId = id;
+    return { displayEntities: visible, lastHiddenId };
+  }, [entities, peer.tracks, exercise.tracks, realAisTracks, externalAis, hiddenTracks, systems]);
   const contacts = displayEntities.filter(isSurfaceTrack);
   const focusedContact = displayEntities.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
@@ -702,7 +714,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             onWaypointAction={inspectEntity}
             onDirectTo={handleDirectTo}
             onContactAction={handleContactAction}
-            hiddenTracks={hiddenTracks}
+            lastHiddenId={lastHiddenId}
             fixes={route?.fixes} routeSegments={routeSegments}
             guidancePosition={frame && !frame.complete ? frame.leg.to.position : canMark ? destination : undefined}
             onZoom={level => { if (level !== zoomLevel) zoomTo(level); }}

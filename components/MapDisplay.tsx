@@ -71,7 +71,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onWaypointAction: (id: string, action: WaypointAction) => void;
   onDirectTo?: (id: string, tactical?: boolean) => void;
   onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => void;
-  hiddenTracks?: ReadonlySet<string>;
+  lastHiddenId?: string;
   fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
   guidancePosition?: Position;
@@ -240,7 +240,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
-  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, hiddenTracks, ...view
+  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, lastHiddenId, ...view
 }) => {
   const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
@@ -334,12 +334,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
       },
     ];
-    // Recovery (L5): only on the open map, in last position, while contacts stay hidden (LIFO undo).
-    if (!subject && onContactAction && hiddenTracks && hiddenTracks.size > 0) {
-      const lastHidden = [...hiddenTracks].pop();
-      if (lastHidden) {
-        viewOptions.push({ label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHidden, 'unhide') });
-      }
+    // Keep five sectors even when there is nothing to restore. Adding a sector
+    // on demand rotates DET by 21 degrees and puts UNHIDE under the original tap.
+    if (!subject && onContactAction) {
+      viewOptions.push(lastHiddenId
+        ? { label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHiddenId, 'unhide') }
+        : { label: '0 HIDDEN', icon: Eye });
     }
     if (subject && !ownshipMenu && onDirectTo) {
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });

@@ -759,3 +759,37 @@ test('ownship hold preserves the three map sectors and the waypoint action', asy
   await page.keyboard.press('Escape');
   await expect(generatedWaypoint(page)).toHaveCount(0);
 });
+
+test('hiding a track cannot turn the DET gesture into UNHIDE', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim&tracks=fixtures', hasTouch: true });
+  const launch = page.getByRole('group', { name: 'Stabilized map' });
+  const menu = page.getByRole('dialog');
+  const sector = async label => {
+    const button = menu.getByText(label, { exact: true }).locator('..');
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
+  };
+  const tap = async label => page.touchscreen.tap(...await sector(label));
+  const openView = async () => {
+    await launch.press('Shift+F10');
+    await tap('VIEW');
+    return Promise.all(['CENTER', 'HIDE AIS', 'VECTORS', 'DET'].map(sector));
+  };
+  await page.getByRole('button', { name: 'AIS OFF' }).tap();
+  const before = await openView();
+  await expect(menu.getByText('0 HIDDEN')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const track = mapMarker(page, 'surface-201');
+  await track.tap();
+  await tap('TRACK');
+  await tap('HIDE');
+  await expect(track).toHaveCount(0);
+  assert.deepEqual(await openView(), before);
+  await page.touchscreen.tap(...before[3]);
+  await expect(menu).toHaveCount(0);
+  await expect(track).toHaveCount(0);
+  await openView();
+  await tap('UNHIDE');
+  await expect(track).toBeVisible();
+});
