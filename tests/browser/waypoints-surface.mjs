@@ -481,7 +481,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await expect(direct).toContainText('SIM 201');
   await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
   await expect(nav).toBeVisible();
@@ -495,7 +495,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await page.mouse.up();
   await expect(page.getByTitle('Recenter Map on Ownship')).toBeVisible();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
@@ -505,7 +505,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
 
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('HIDE');
   await expect(contact).toHaveCount(0);
 
@@ -624,4 +624,39 @@ test('object stops and touch reorder persist without publishing a duplicate wayp
   await page.setViewportSize({width:390,height:844});
   await expect(rows.last()).toBeInViewport({ratio:1});
   if(captureDirectory) await page.screenshot({path:join(captureDirectory,'routes-mobile.png')});
+});
+
+test('number shortcuts follow the open ring and restore hidden contacts in reverse order', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 }, { search: '?nav=sim&tracks=fixtures' });
+  const launch = page.getByRole('group', { name: 'Stabilized map' });
+  const menu = page.getByRole('dialog');
+  const press = key => page.keyboard.press(key);
+  await page.getByRole('button', { name: 'AIS OFF' }).click();
+  for (const id of ['surface-201', 'surface-202']) {
+    await mapMarker(page, id).click();
+    await expect(menu.getByText('TRACK')).toBeVisible();
+    await press('Control+2');
+    await expect(menu.getByText('HIDE', { exact: true })).toHaveCount(0);
+    await press('2');
+    await expect(menu.getByText('HIDE', { exact: true })).toBeVisible();
+    await press('3');
+    await expect(mapMarker(page, id)).toHaveCount(0);
+  }
+  for (const id of ['surface-202', 'surface-201']) {
+    await launch.press('Shift+F10');
+    await press('3');
+    await expect(menu.getByText('UNHIDE')).toBeVisible();
+    await press('5');
+    await expect(mapMarker(page, id)).toBeVisible();
+    if (id === 'surface-202') await expect(mapMarker(page, 'surface-201')).toHaveCount(0);
+  }
+  await launch.press('Shift+F10');
+  await press('3');
+  await expect(menu.getByText('CENTER')).toBeVisible();
+  await expect(menu.getByText('UNHIDE')).toHaveCount(0);
+  await press('Escape');
+  await launch.press('Shift+F10');
+  await press('2');
+  await press('1');
+  await expect(generatedWaypoint(page)).toHaveCount(1);
 });

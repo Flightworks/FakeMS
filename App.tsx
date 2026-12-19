@@ -370,10 +370,20 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     setInspection(null);
   };
 
-  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide') => {
+  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => {
+    setRoutesOpen(false);
+    if (action === 'unhide') {
+      // Recovery: the track is hidden, so it is no longer in `contacts`; take the id
+      // back out first so the set order keeps driving the LIFO sequence.
+      setHiddenTracks(previous => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
+      return;
+    }
     const contact = contacts.find(track => track.id === id);
     if (!contact || (contact.received && action === 'classify')) return;
-    setRoutesOpen(false);
     if (action === 'classify') {
       setInspection({ id, action: 'details', classifying: true });
     } else if (action === 'focus') {
@@ -672,6 +682,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             onWaypointAction={inspectEntity}
             onDirectTo={handleDirectTo}
             onContactAction={handleContactAction}
+            hiddenTracks={hiddenTracks}
             fixes={route?.fixes} routeSegments={routeSegments}
             guidancePosition={frame && !frame.complete ? frame.leg.to.position : canMark ? destination : undefined}
             onZoom={level => { if (level !== zoomLevel) zoomTo(level); }}
