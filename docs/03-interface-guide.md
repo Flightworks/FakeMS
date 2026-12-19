@@ -26,7 +26,7 @@ The blue dot is the device fix. The circle shows reported horizontal accuracy. T
 
 Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
 
-Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter to choose or Escape to cancel.
+Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
 ### Static waypoints
 
@@ -52,9 +52,11 @@ Drag the grip at the left of a stop and release it in the new slot. Keep it near
 
 The selected route is traced in cyan on the map. Each leg shows a true bearing, a distance in nautical miles, and an estimated time in minutes at the 120 kt rehearsal speed. Tap or hold a waypoint or simulated contact. **NAV → DIRECT-TO** steers the simulated aircraft toward the current destination at the selected turn rate. **TACT DCT** resets the course from the current position to the updated destination on every tick. Tap the active guidance strip to disengage. REAL draws a reference line from the device position when a valid fix is available. These are demonstration estimates and are unsuitable for navigation safety.
 
-### Simulated surface tracks
+### Surface tracks
 
-Select the **AIS** Permanent Widget to show or hide the simulated contacts. You can also use **VIEW → SHOW AIS** in the empty-map menu, or `AIS` in the Scratchpad. Each activation places the fictional contacts in the currently visible map area at the current zoom. The usual set is four contacts. A denser fictional set is available for review with `?nav=sim&tracks=dense`.
+**NAV → Live AIS** connects to Open Waters near Toulon. **AIS** toggles visibility and displays the source and vessel count. **FAIL** indicates a problem. Open NAV for details. **VIEW → SHOW AIS** and the Scratchpad command `AIS` toggle the same layer. Use **NAV → Import NMEA** to replay a local file after stopping live AIS.
+
+The normal display starts without fictional vessels. Use `?nav=sim&tracks=fixtures` for four test contacts or `?nav=sim&tracks=dense` for twelve. An external feed takes precedence over exercise surface contacts, including during a feed outage.
 
 The course vector uses screen pixels and follows the map orientation. It is **1.5 CSS px per knot** (42 px at 28 kt). That length stays on a phone-width map. The suggested 1 cm per 10 kt is about 106 CSS px at 28 kt on the usual CSS scale and runs off that same phone view, so it is not the default. The length is a display convention, not a prediction of where the contact will be. Physical size still depends on the tablet. Use **VIEW → VECTORS** on an empty spot to hide it. Tap a track and choose **INFO** to see its classification, speed and true course.
 

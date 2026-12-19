@@ -30,14 +30,9 @@ Build with `npm run build -- --mode bootstrap`. Bootstrap opens in **SIM** and r
 
 For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **WPT → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
 
-## Real AIS traffic (experimental)
+## External AIS display
 
-The **AIS FILE** button in the top bar loads a local `.nmea` file (`!AIVDM` sentences, types 1/2/3 and 5) and displays the vessels as local `SurfaceTrack`s, controlled by the existing **AIS** toggle. An anonymous WebSocket feed (`wss://ais.openwaters.io/v1/stream`, no API key) can also be consumed through the `?ais=` URL option.
-
-- Vessels appear on the map with their name (when a type 5 sentence provides it) or their MMSI, and expire 120 s after their last update.
-- These tracks stay **local to FakeMS**: they are never rebroadcast on the UCI bus (UCI contract locked to `Mode: ["SIMULATION"]`, out of scope).
-- No credential lives in the repository. A provider key would go in the URL, never in the code.
-- The versioned fixture `public/samples/ais-demo.nmea` is fictional; a real `.nmea` loaded by the user stays on their map, locally only.
+Select **NAV → Live AIS** to connect to Open Waters near Toulon. The AIS key shows the number of vessels or a feed error. Hiding the layer keeps the connection open. Select **Stop live AIS** to disconnect. **NAV → Import NMEA** accepts local recordings up to 5 MB. No connection or simulated vessel starts automatically. External positions expire after 120 seconds and stay outside UCI and the exercise bus.
 
 [Interface guide](docs/03-interface-guide.md) · [Device settings](docs/04-configuration.md) · [Scratchpad](docs/05-scratchpad-guide.md) · [Build, tests and exchange](docs/06-sigma-sdk.md)
 

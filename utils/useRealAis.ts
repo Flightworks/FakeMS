@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FragmentAssembler } from './ais';
-import { AisTrackStore } from './aisTracks';
+import { AisTrackStore, hasValidPosition } from './aisTracks';
 import type { SurfaceTrack } from './surfaceTracks';
 
 const OPEN_WATERS_URL = 'wss://ais.openwaters.io/v1/stream';
@@ -64,20 +64,27 @@ export function useRealAis() {
   const assemblerRef = useRef<FragmentAssembler | null>(null);
   if (!assemblerRef.current) assemblerRef.current = new FragmentAssembler();
 
+  const lastFix=useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const [tracks, setTracks] = useState<SurfaceTrack[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
 
   const refresh = useCallback(() => {
-    setTracks(storeRef.current?.active(Date.now()) ?? []);
+    const active=storeRef.current?.active(Date.now()) ?? [];
+    setTracks(prev=>prev.length || active.length ? active : prev);
+    if (wsRef.current && Date.now()-lastFix.current>120000) setError('No AIS positions for 120 s');
   }, []);
 
   const ingestSentences = useCallback(
     (sentences: string[], source: string) => {
       for (const sentence of sentences) {
         const fix = assemblerRef.current?.ingest(sentence);
-        if (fix) storeRef.current?.ingest(fix, Date.now(), source);
+        if (fix) {
+          storeRef.current?.ingest(fix, Date.now(), source);
+          if (hasValidPosition(fix)) {lastFix.current=Date.now();setError(null);}
+        }
       }
       refresh();
     },
@@ -92,28 +99,40 @@ export function useRealAis() {
       try {
         ws = new WebSocket(url);
       } catch {
-        setError('Connexion AIS impossible');
+        setError('Cannot connect to AIS');
         return;
       }
       wsRef.current = ws;
+      setIsConnecting(true);
+      storeRef.current?.clear();
+      assemblerRef.current=new FragmentAssembler();
+      lastFix.current=Date.now();
+      setTracks([]);
+      setError(null);
       // L'abonnement n'est envoyé qu'une fois la socket ouverte : un envoi
       // pendant CONNECTING lèverait InvalidStateError.
       ws.onopen = () => {
+        if (wsRef.current!==ws) return;
         try {
           ws.send(JSON.stringify({ type: 'subscribe', bbox: OPEN_WATERS_BBOX }));
+          setIsConnecting(false);
           setIsConnected(true);
         } catch {
-          setError('Abonnement Open Waters impossible.');
+          setError('Open Waters subscription failed.');
           ws.close();
         }
       };
-      ws.onmessage = (message) => ingestSentences(nmeaPhrasesFromFrame(String(message.data)), OPEN_WATERS_SOURCE);
-      ws.onerror = () => setError('Flux AIS réel indisponible (connexion).');
+      ws.onmessage = (message) => {
+        if (wsRef.current===ws) ingestSentences(nmeaPhrasesFromFrame(String(message.data)), OPEN_WATERS_SOURCE);
+      };
+      ws.onerror = () => {if (wsRef.current===ws) setError('AIS feed unavailable');};
       ws.onclose = () => {
         // Ne pas laisser la fermeture d'une ancienne socket effacer une
         // nouvelle connexion établie entre-temps.
         if (wsRef.current === ws) {
           wsRef.current = null;
+          setIsConnecting(false);
+          setError('AIS feed lost');
           setIsConnected(false);
         }
       };
@@ -122,17 +141,26 @@ export function useRealAis() {
   );
 
   const disconnect = useCallback(() => {
-    wsRef.current?.close();
-    wsRef.current = null;
+    const ws=wsRef.current;
+    wsRef.current=null;
+    ws?.close();
+    storeRef.current?.clear();
+    setTracks([]);
+    setError(null);
+    setIsConnecting(false);
     setIsConnected(false);
   }, []);
 
   /** Lit le texte d'un fichier `.nmea` local et ingère les positions qu'il contient. */
   const loadFile = useCallback(
     (text: string) => {
-      setTracks(ingestNmeaText(text, storeRef.current!, Date.now(), assemblerRef.current!, FILE_SOURCE));
+      disconnect();
+      assemblerRef.current=new FragmentAssembler();
+      const next=ingestNmeaText(text, storeRef.current!, Date.now(), assemblerRef.current, FILE_SOURCE);
+      setTracks(next);
+      if (!next.length) setError('No valid positions in file');
     },
-    [],
+    [disconnect],
   );
 
   // Expire les navires devenus silencieux (TTL ~120 s).
@@ -144,5 +172,5 @@ export function useRealAis() {
   // Ferme le WebSocket au démontage.
   useEffect(() => () => disconnect(), [disconnect]);
 
-  return { tracks, error, isConnected, connect, disconnect, loadFile };
+  return { tracks, error, isConnected, isConnecting, connect, disconnect, loadFile };
 }

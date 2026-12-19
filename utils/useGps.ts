@@ -135,7 +135,10 @@ export function useGps(enabled: boolean) {
     let mounted = true;
     let watch: number | undefined;
     let denied = false;
-    let received = false;
+    let generation = 0;
+    let lastProgress = Date.now();
+    let pending = false;
+    let lastProbe = 0;
     let lastEvent = Date.now();
     let restartTimer: number | undefined;
 
@@ -144,40 +147,64 @@ export function useGps(enabled: boolean) {
       navigator.geolocation?.clearWatch(watch);
       watch = undefined;
     };
+    function receive(raw: GeolocationPosition) {
+      if (!mounted || denied) return;
+      const next = acceptFix(shown.current, leg.current, raw);
+      // Repeated cached positions are not proof that the provider is alive.
+      if (!next.fix || next.fix === shown.current) return;
+      lastProgress = Date.now();
+      shown.current = next.fix;
+      leg.current = next.leg;
+      setNow(lastProgress);
+      setFix(next.fix);
+      setError('');
+    }
+    function deny() {
+      denied = true;
+      stop();
+      window.clearTimeout(restartTimer);
+      setError('Location denied · Allow in site settings');
+    }
+    function probe() {
+      if (pending || !navigator.geolocation.getCurrentPosition) return;
+      pending = true;
+      lastProbe = Date.now();
+      try {
+        navigator.geolocation.getCurrentPosition(raw => {
+          pending = false;
+          receive(raw);
+        }, problem => {
+          pending = false;
+          if (mounted && problem.code === 1) deny();
+        }, { ...watchOptions, timeout: 8000 });
+      } catch { pending = false; }
+    }
     const start = () => {
       stop();
+      window.clearTimeout(restartTimer);
+      restartTimer = undefined;
+      const token = ++generation;
       lastEvent = Date.now();
       let rejected = false;
       try {
         const id = navigator.geolocation.watchPosition(raw => {
-          if (!mounted) return;
-          received = true;
-          lastEvent = Date.now();
-          if (restartTimer !== undefined) window.clearTimeout(restartTimer);
-          restartTimer = undefined;
-          const next = acceptFix(shown.current, leg.current, raw);
-          if (!next.fix) return;
-          shown.current = next.fix;
-          leg.current = next.leg;
-          setNow(Date.now());
-          setFix(next.fix);
-          setError('');
-        }, problem => {
-          if (!mounted) return;
-          rejected = true;
-          lastEvent = Date.now();
-          if (problem.code === 1) {
-            denied = true;
-            if (restartTimer !== undefined) window.clearTimeout(restartTimer);
+          if (token !== generation || !mounted || denied) return;
+          const previous = shown.current;
+          receive(raw);
+          if (shown.current !== previous) {
+            lastEvent = Date.now();
+            window.clearTimeout(restartTimer);
             restartTimer = undefined;
-            setError('Location denied · Allow in site settings');
-            return;
           }
+        }, problem => {
+          if (token !== generation || !mounted || denied) return;
+          rejected = true;
+          if (problem.code === 1) return deny();
           setError(problem.code === 3 ? 'GPS timed out' : 'Position unavailable');
           if (restartTimer === undefined) {
             restartTimer = window.setTimeout(() => {
-              restartTimer = undefined;
-              if (mounted && !denied) start();
+              if (mounted && !denied && document.visibilityState !== 'hidden') start();
+              else restartTimer = undefined;
             }, 1000);
           }
         }, watchOptions);
@@ -193,20 +220,27 @@ export function useGps(enabled: boolean) {
     const clock = window.setInterval(() => {
       const time = Date.now();
       setNow(time);
-      if (!mounted || denied || !received || document.visibilityState === 'hidden') return;
-      if (time - lastEvent >= silenceMs) start();
+      if (!mounted || denied || document.visibilityState === 'hidden') return;
+      // A watch can go silent after one fix or keep returning POSITION_UNAVAILABLE.
+      // Keep one independent fresh request in flight even during watch retries.
+      if (time - lastProgress >= 5000 && time - lastProbe >= 5000) probe();
+      if (!denied && time - lastEvent >= silenceMs && restartTimer === undefined) start();
     }, 1000);
     const onVisible = () => {
       if (!mounted || denied || document.visibilityState !== 'visible') return;
-      if (Date.now() - lastEvent >= 2000) start();
+      if (Date.now() - lastProgress >= 2000) { start(); if (!denied) probe(); }
     };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    window.addEventListener('focus', onVisible);
     start();
     return () => {
       mounted = false;
       window.clearInterval(clock);
       if (restartTimer !== undefined) window.clearTimeout(restartTimer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+      window.removeEventListener('focus', onVisible);
       stop();
     };
   }, [enabled, attempt]);

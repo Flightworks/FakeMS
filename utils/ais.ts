@@ -66,7 +66,7 @@ const SIGN_LON = 2 ** 27; // sign bit of the 28-bit longitude field
 /** Validate the NMEA XOR checksum of a sentence like `..data*HH` (optional <CR><LF>). */
 export function nmeaChecksumOk(sentence: string): boolean {
   const star = sentence.lastIndexOf('*');
-  if (star === -1 || star >= sentence.length - 2) return false;
+  if (star !== sentence.length - 3 || sentence.length>256) return false;
   const body = sentence.slice(1, star); // after '!'
   const given = sentence.slice(star + 1, star + 3);
   if (!/^[0-9A-Fa-f]{2}$/.test(given)) return false;
@@ -79,10 +79,11 @@ export function parseAisSentence(sentence: string): AisFix | null {
   const trimmed = sentence.trim();
   if (!nmeaChecksumOk(trimmed)) return null;
   const fields = trimmed.split(',');
-  const talkerKind = fields[0]; // '!AIVDM' (own ship) or '!AIVDO' (other)
+  const talkerKind = fields[0]; // VDM received reports, VDO own-vessel reports
   if (talkerKind !== '!AIVDM' && talkerKind !== '!AIVDO') return null;
   if (fields[1] !== '1' || fields[2] !== '1') return null; // multi-part: FragmentAssembler
   const payload = fields[5];
+  if (!payload || fields.length!==7) return null;
   const bits = decodePayloadBits(payload);
   if (!bits) return null;
 
@@ -99,7 +100,7 @@ export function parseAisSentence(sentence: string): AisFix | null {
     const latRaw = takeAsInt(bits, 89, 27);
     const cogRaw = takeAsInt(bits, 116, 12);
     const hdgRaw = takeAsInt(bits, 128, 9);
-    if (!Number.isFinite(mmsi)) return null;
+    if (!mmsi || mmsi>999999999) return null;
     const missingLat = latRaw === 91 * LAT_SCALE;
     const missingLon = lonRaw === 181 * LON_SCALE;
     const latitude = missingLat ? undefined : (latRaw >= SIGN_LAT ? latRaw - NEG27 : latRaw) / LAT_SCALE;
@@ -182,7 +183,7 @@ export class FragmentAssembler {
     const payload = fields[5];
     if (!Number.isFinite(count) || !Number.isFinite(partNum) || partNum < 1 || partNum > count)
       return null;
-    if (!Number.isFinite(id)) return null;
+    if (!Number.isFinite(id) || id<0 || id>9 || count>9 || !payload || fields.length!==7 || !/^[AB12]?$/.test(channel)) return null;
 
     const key = `${channel}|${count}|${id}`;
 
@@ -204,4 +205,3 @@ export class FragmentAssembler {
     return parseAisSentence(rebuiltLine);
   }
 }
-

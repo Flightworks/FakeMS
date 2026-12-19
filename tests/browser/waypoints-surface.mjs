@@ -34,7 +34,7 @@ async function openPage(t, viewport, { hasTouch = false, controlTime = false, ge
   await page.goto(`${origin}/FakeMS/${search}`);
   await expect(page.locator('.leaflet-container')).toBeVisible();
   await expect(page.getByText('Natural Earth · Overview')).toBeVisible();
-  if (!search) await expect(page.locator('.gps-readout')).toContainText('GPS ±');
+  if (!new URLSearchParams(search).has('nav')) await expect(page.locator('.gps-readout')).toContainText('GPS ±');
   return page;
 }
 
@@ -204,7 +204,7 @@ test('touch waypoint drop and move work on a phone-sized viewport', async t => {
 });
 
 test('palette creates validated static points and map placement compensates for heading-up rotation', async t => {
-  const page = await openPage(t, { width: 1280, height: 800 }, { controlTime: true });
+  const page = await openPage(t, { width: 1280, height: 800 }, { controlTime: true, search: '?tracks=fixtures' });
   await page.keyboard.press('Control+k');
   const input = page.getByPlaceholder(/^Type a command/);
   await input.fill('WPT 34, -181 Invalid');
@@ -252,14 +252,14 @@ test('palette creates validated static points and map placement compensates for 
 test('synthetic surface symbology stays legible across phone, tablet and desktop layouts', async t => {
   for (const [width, height, hasTouch] of [[390, 844, true], [1024, 768, true], [1280, 800, false]]) {
     await t.test(`${width}×${height}`, async t => {
-      const page = await openPage(t, { width, height }, { hasTouch, controlTime: width === 1280, search: '?nav=sim' });
+      const page = await openPage(t, { width, height }, { hasTouch, controlTime: width === 1280, search: '?nav=sim&tracks=fixtures' });
       await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
       if (width === 1280) {
         const choose = await mapMenu(page, { x: 675, y: 605 }, (x, y) => page.mouse.click(x, y));
         await choose('VIEW');
         await choose('SHOW AIS');
       } else {
-        await expect(page.getByRole('button', { name: /^AIS(?! FILE)/ })).toHaveCount(1);
+        await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
         const toggle = qakToggle(page);
         await toggle.tap();
         const qak = page.getByRole('group', { name: 'Quick Access Keys' });
@@ -347,8 +347,8 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
 });
 
 test('the AIS PW shows simulated tracks at the current pan and zoom', async t => {
-  const page = await openPage(t, { width: 900, height: 700 }, { search: '?nav=sim' });
-  await expect(page.getByRole('button', { name: /^AIS(?! FILE)/ })).toHaveCount(1);
+  const page = await openPage(t, { width: 900, height: 700 }, { search: '?nav=sim&tracks=fixtures' });
+  await expect(page.getByRole('button', { name: /^AIS/ })).toHaveCount(1);
   await qakToggle(page).click();
   const qak = page.getByRole('group', { name: 'Quick Access Keys' });
   const off = page.getByRole('button', { name: 'AIS OFF' });
@@ -423,7 +423,7 @@ test('a denser synthetic set hides overlapping amplifiers and keeps the selected
 });
 
 test('local routes, Direct-To and simulated contact focus share the map without an external feed', async t => {
-  const page = await openPage(t, { width: 1280, height: 800 }, { search: '?nav=sim' });
+  const page = await openPage(t, { width: 1280, height: 800 }, { search: '?nav=sim&tracks=fixtures' });
   const openRoutes = async () => {
     await qakToggle(page).click();
     await page.getByRole('button', { name: 'ROUTES', exact: true }).click();
@@ -481,7 +481,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await expect(direct).toContainText('SIM 201');
   await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
   await expect(nav).toBeVisible();
@@ -495,7 +495,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await page.mouse.up();
   await expect(page.getByTitle('Recenter Map on Ownship')).toBeVisible();
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('FOCUS');
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
@@ -505,7 +505,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
 
   await contact.click();
-  await choose('NAV');
+  await choose('TRACK');
   await choose('HIDE');
   await expect(contact).toHaveCount(0);
 
@@ -624,4 +624,87 @@ test('object stops and touch reorder persist without publishing a duplicate wayp
   await page.setViewportSize({width:390,height:844});
   await expect(rows.last()).toBeInViewport({ratio:1});
   if(captureDirectory) await page.screenshot({path:join(captureDirectory,'routes-mobile.png')});
+});
+
+test('number shortcuts follow the open ring and restore hidden contacts in reverse order', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 }, { search: '?nav=sim&tracks=fixtures' });
+  const launch = page.getByRole('group', { name: 'Stabilized map' });
+  const menu = page.getByRole('dialog');
+  const press = key => page.keyboard.press(key);
+  await page.getByRole('button', { name: 'AIS OFF' }).click();
+  for (const id of ['surface-201', 'surface-202']) {
+    await mapMarker(page, id).click();
+    await expect(menu.getByText('TRACK')).toBeVisible();
+    await press('Control+2');
+    await expect(menu.getByText('HIDE', { exact: true })).toHaveCount(0);
+    await press('2');
+    await expect(menu.getByText('HIDE', { exact: true })).toBeVisible();
+    await press('3');
+    await expect(mapMarker(page, id)).toHaveCount(0);
+  }
+  for (const id of ['surface-202', 'surface-201']) {
+    await launch.press('Shift+F10');
+    await press('3');
+    await expect(menu.getByText('UNHIDE')).toBeVisible();
+    await press('5');
+    await expect(mapMarker(page, id)).toBeVisible();
+    if (id === 'surface-202') await expect(mapMarker(page, 'surface-201')).toHaveCount(0);
+  }
+  await launch.press('Shift+F10');
+  await press('3');
+  await expect(menu.getByText('CENTER')).toBeVisible();
+  await expect(menu.getByText('UNHIDE')).toHaveCount(0);
+  await press('Escape');
+  await launch.press('Shift+F10');
+  await press('2');
+  await press('1');
+  await expect(generatedWaypoint(page)).toHaveCount(1);
+});
+
+test('AIS starts empty, keeps one status key and never falls back to fixtures on signal loss', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim' });
+  const button = name => page.getByRole('button', { name });
+  const key = button(/^AIS\b/);
+  const synthetic = page.locator('[data-entity-id^="surface-"]');
+  const vessels = page.locator('[data-entity-id^="ais-"]');
+  await expect(key).toHaveCount(1);
+  await key.click();
+  await expect(key).toHaveAccessibleName('AIS ON');
+  await expect(synthetic).toHaveCount(0);
+  await expect(vessels).toHaveCount(0);
+  const { readFile } = await import('node:fs/promises');
+  const sample = await readFile('public/samples/ais-demo.nmea', 'utf8');
+  let stream;
+  await page.routeWebSocket('wss://ais.openwaters.io/v1/stream', socket => {
+    stream = socket;
+    socket.onMessage(() => socket.send(JSON.stringify({ nmea: sample.trim().split(/\r?\n/) })));
+  });
+  await button(/NAV SIM/).click();
+  await button(/Live AIS · Open Waters/).click();
+  await expect(key).toHaveAccessibleName('AIS LIVE 5');
+  await expect(vessels).toHaveCount(5);
+  await expect(synthetic).toHaveCount(0);
+  await key.click();
+  await expect(key).toHaveAccessibleName('AIS OFF');
+  await expect(vessels).toHaveCount(0);
+  await key.click();
+  await expect(vessels).toHaveCount(5);
+  await stream.close();
+  await expect(key).toHaveAccessibleName('AIS FAIL');
+  await expect(key).toHaveAttribute('title', 'AIS feed lost');
+  await expect(synthetic).toHaveCount(0);
+});
+
+test('explicit NMEA import replaces the opt-in display fixtures', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim&tracks=fixtures' });
+  const key = page.getByRole('button', { name: /^AIS\b/ });
+  await key.click();
+  await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(4);
+  await page.getByRole('button', { name: /NAV SIM/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import NMEA' }).click();
+  await (await chooser).setFiles('public/samples/ais-demo.nmea');
+  await expect(key).toHaveAccessibleName('AIS NMEA 5');
+  await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
+  await expect(page.locator('[data-entity-id^="ais-"]')).toHaveCount(5);
 });

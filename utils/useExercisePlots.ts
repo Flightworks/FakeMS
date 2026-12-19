@@ -1,3 +1,5 @@
+import { identityTopic, validIdentity } from './useIdentification';
+import { releaseToPeer } from './displaySession';
 import { useEffect, useRef, useState } from 'react';
 import { createPlotEvent, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
 import { createBroadcastPlotBus } from '@flightworks/sigma-interop';
@@ -16,7 +18,7 @@ function fixture(entity: Entity, observedAt: string): Plot {
 
 function sensorTrack(plot: Plot): SurfaceTrack | undefined {
   if (plot.kind !== 'air-track' && plot.kind !== 'ais-vessel') return;
-  const match = /^sensors\/(neutral|hostile|suspect|unknown)\/(\d{1,4})\/[a-f0-9-]{36}$/.exec(plot.id);
+  const match = /^sensors\/(friend|neutral|hostile|suspect|unknown)\/(\d{1,4})\/[a-f0-9-]{36}$/.exec(plot.id);
   if (!match || plot.label.length > 40 || plot.speedKt > 999) return;
   return {
     id: plot.id, label: plot.label, position: plot.position, type: EntityType.SURFACE_TRACK,
@@ -36,6 +38,17 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
     if (!enabled || typeof BroadcastChannel === 'undefined' || location.search.includes('sigma=owp-geographic')) return;
     const bus = createBroadcastPlotBus();
     const leases = new Map<string, { track: SurfaceTrack; time: number }>();
+    const identity = new BroadcastChannel(identityTopic);
+    const overrides = new Map<string,{time:number;value:SurfaceClassification}>();
+    identity.onmessage=({data})=>{
+      if (data?.kind!=='sensor' || !Number.isFinite(data.time) || Math.abs(Date.now()-data.time)>4500
+        || !Array.isArray(data.items)) return;
+      for (const item of data.items) {
+        if (typeof item?.id==='string' && item.id.startsWith('sensors/') && validIdentity(item.identity)
+          && data.time>(overrides.get(item.id)?.time??0))
+          overrides.set(item.id,{time:data.time,value:item.identity});
+      }
+    };
     const unsubscribe = bus.subscribe(PLOT_TOPIC, event => {
       const track = sensorTrack(event.plot);
       const time = Date.parse(event.emittedAt);
@@ -49,17 +62,22 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
       if (!real) {
         for (const entity of [ownship, ...objects]) {
           if ((entity.type === EntityType.SURFACE_TRACK && !systems.ais) || (entity.type === EntityType.ENEMY && !systems.radar)) continue;
-          bus.publish(createPlotEvent(fixture(entity, now), crypto.randomUUID(), now));
+          const event=createPlotEvent(fixture(entity, now), crypto.randomUUID(), now);
+          bus.publish(event);
+          releaseToPeer('plots',event);
         }
       }
+      for (const [id,item] of overrides) if (Date.now()-item.time>4500) overrides.delete(id);
       if (leases.size) {
         for (const [key, lease] of leases) if (Date.now() - lease.time > 4500) leases.delete(key);
-        setTracks([...leases.values()].map(item => item.track));
+        setTracks([...leases.values()].map(({track}) => ({
+          ...track, classification:overrides.get(track.id)?.value ?? track.classification
+        })));
       }
     }
     tick();
     const timer = window.setInterval(tick, 500);
-    return () => { clearInterval(timer); unsubscribe(); bus.close(); };
+    return () => { clearInterval(timer); identity.close(); unsubscribe(); bus.close(); };
   }, [enabled, real]);
   return tracks;
 }
@@ -75,11 +93,18 @@ export function useDeviceDisplay(enabled: boolean, fix: import('./useGps').Fix |
     const channel = new BroadcastChannel('fakems.device-display.v1');
     const send = () => {
       const { fix, entities, marks } = view.current;
-      const rows = [...entities, ...marks];
-      channel.postMessage(fix ? { time: Date.now(), fix, rows: rows.map(e => ({ id: e.id, label: e.label, position:e.position, kind: 'type' in e ? e.type : 'point' })) } : null);
+      // A shared fixed mark remains valid without a current device position.
+      // Null payload still means the operator has stopped sharing altogether.
+      const rows = [
+        ...marks.map(({id,label,position})=>({id,label,position,kind:'point'})),
+        ...(fix ? entities.map(({id,label,position,type})=>({id,label,position,kind:type})) : []),
+      ];
+      const payload = {time:Date.now(), fix, rows};
+      channel.postMessage(payload);
+      releaseToPeer('display',payload);
     };
     send();
     const timer = window.setInterval(send, 500);
-    return () => { clearInterval(timer); channel.postMessage(null); channel.close(); };
+    return () => { clearInterval(timer); channel.postMessage(null); releaseToPeer('display',null); channel.close(); };
   }, [enabled]);
 }

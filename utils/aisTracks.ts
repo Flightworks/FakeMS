@@ -101,7 +101,7 @@ export class AisTrackStore {
         existing.metadata = existing.metadata ?? {};
         existing.metadata.name = fix.name;
         existing.label = fix.name;
-        existing.metadata.source = source;
+        // A static report must not change the position source.
       }
       return;
     }
