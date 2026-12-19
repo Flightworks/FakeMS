@@ -16,10 +16,10 @@ Set heading, speed and turn rate in **NAV → SIM** and choose **Apply All**. Us
 
 Serve the paired apps on a trusted origin in the same browser profile. In SIM, exercise positions including the starting location and synthetic waypoints are shared. In REAL, **NAV → Sensor display** opts into a temporary local mirror of the device fix, personal marks and exercise objects. Reloading or leaving REAL turns it off. Other pages on that origin can listen to the channel. A point explicitly published relative to a device fix may reveal that location.
 
-Simulated air contacts remain available in REAL. **RADAR** shows air tracks and **AIS** shows maritime tracks. These fixtures and incoming plots are fictional. A track will expire shortly after its producer stops sending updates.
+Simulated air contacts remain available in REAL. **RADAR** shows air tracks and **AIS** shows maritime tracks. The exercise bus carries synthetic plots. External AIS uses a separate display layer. A track will expire shortly after its producer stops sending updates.
 
 ## AIS feed
 
-FakeMS can ingest real AIS traffic and show it as local surface tracks on the map. The **AIS FILE** button in the top bar loads an NMEA 0183 recording (`.nmea`, `.txt` or `.log`): `!AIVDM`/`!AIVDO` sentences of types 1, 2 and 3 (Class A positions) and type 5 (static data, vessel name) are decoded. Class B messages (types 18/19/24), SAR beacons (type 14) and other sentence types are silently ignored. Alternatively, select **NAV → Live AIS** to request the experimental Open Waters feed for Toulon. Vessels expire 120 seconds after their last update. Optional local sharing with Sensors uses a separate same-partition display channel. The UCI bus only carries simulated messages.
+FakeMS can ingest real AIS traffic and show it as local surface tracks on the map. **NAV → Import NMEA** loads an NMEA 0183 recording (`.nmea`, `.txt` or `.log`): `!AIVDM`/`!AIVDO` sentences of types 1, 2 and 3 (Class A positions) and type 5 (static data, vessel name) are decoded. Class B messages (types 18/19/24), SAR beacons (type 14) and other sentence types are silently ignored. Alternatively, select **NAV → Live AIS** to request the experimental Open Waters feed for Toulon. Vessels expire 120 seconds after their last update. Optional local sharing with Sensors uses a separate same-partition display channel. The UCI bus only carries simulated messages.
 
 [Interface guide](03-interface-guide.md) · [Scratchpad](05-scratchpad-guide.md)

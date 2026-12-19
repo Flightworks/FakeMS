@@ -20,7 +20,7 @@ const sections: { id: SymbolGroup; title: string; intro: string }[] = [
   {
     id: 'map',
     title: 'On the map',
-    intro: 'Turn on AIS in SIM. The four fictional contacts use the first four squares. Radar, selection, RX, missing speed and crowded labels use the same generator.',
+    intro: 'Open ?nav=sim&tracks=fixtures and turn on AIS. The four fictional contacts use the first four squares. Radar, selection, RX, missing speed and crowded labels use the same generator.',
   },
   {
     id: 'guard',

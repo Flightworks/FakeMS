@@ -68,6 +68,7 @@ export function useRealAis() {
   const wsRef = useRef<WebSocket | null>(null);
   const [tracks, setTracks] = useState<SurfaceTrack[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
 
   const refresh = useCallback(() => {
@@ -102,6 +103,7 @@ export function useRealAis() {
         return;
       }
       wsRef.current = ws;
+      setIsConnecting(true);
       storeRef.current?.clear();
       assemblerRef.current=new FragmentAssembler();
       lastFix.current=Date.now();
@@ -113,6 +115,7 @@ export function useRealAis() {
         if (wsRef.current!==ws) return;
         try {
           ws.send(JSON.stringify({ type: 'subscribe', bbox: OPEN_WATERS_BBOX }));
+          setIsConnecting(false);
           setIsConnected(true);
         } catch {
           setError('Open Waters subscription failed.');
@@ -128,6 +131,7 @@ export function useRealAis() {
         // nouvelle connexion établie entre-temps.
         if (wsRef.current === ws) {
           wsRef.current = null;
+          setIsConnecting(false);
           setError('AIS feed lost');
           setIsConnected(false);
         }
@@ -143,6 +147,7 @@ export function useRealAis() {
     storeRef.current?.clear();
     setTracks([]);
     setError(null);
+    setIsConnecting(false);
     setIsConnected(false);
   }, []);
 
@@ -167,5 +172,5 @@ export function useRealAis() {
   // Ferme le WebSocket au démontage.
   useEffect(() => () => disconnect(), [disconnect]);
 
-  return { tracks, error, isConnected, connect, disconnect, loadFile };
+  return { tracks, error, isConnected, isConnecting, connect, disconnect, loadFile };
 }

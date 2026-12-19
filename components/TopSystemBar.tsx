@@ -27,7 +27,8 @@ interface TopSystemBarProps {
   missionLabel?: string;
   focusLabel?: string;
   onExitFocus?: () => void;
-  onLoadAisFile?: () => void;
+  aisLive?: boolean;
+  aisConnecting?: boolean;
   aisTrackCount?: number;
   aisError?: string;
 }
@@ -235,8 +236,10 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
   mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
-  onLoadAisFile, aisTrackCount = 0, aisError }: TopSystemBarProps) {
+  aisLive, aisConnecting, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
+  const aisStatus = aisError ? 'FAIL' : aisConnecting ? '…' : aisLive ? `LIVE ${aisTrackCount}`
+    : aisTrackCount ? `NMEA ${aisTrackCount}` : 'ON';
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
       <ClockWidget />
@@ -245,15 +248,13 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
         onClick={focusLabel ? onExitFocus : onNav} />
       <TouchKey label="Mission" subLabel={missionLabel} format="wide" className="pw" aria-expanded={!!missionOpen} data-tone={missionLabel === 'Idle' ? 'neutral' : 'green'}
         onClick={onMission} />
-      {layers && (['radar','ais'] as const).map(key =>
-        <TouchKey label={key.toUpperCase()} subLabel={layers[key]?'ON':'OFF'} format="wide" key={key} className="pw" aria-pressed={layers[key]} data-tone={layers[key] ? 'green' : 'neutral'}
-          onClick={() => toggleLayer(key)} />)}
-      {onLoadAisFile && (
-        <TouchKey label="AIS FILE" subLabel={aisError ? 'CONN FAIL' : aisTrackCount > 0 ? `${aisTrackCount}` : 'OFF'}
-          format="wide" className="pw" data-tone={aisError ? 'amber' : aisTrackCount > 0 ? 'green' : 'neutral'}
-          title={aisError ?? undefined}
-          onClick={onLoadAisFile} />
-      )}
+      {layers && <>
+        <TouchKey label="RADAR" subLabel={layers.radar ? 'ON' : 'OFF'} format="wide" className="pw"
+          aria-pressed={layers.radar} data-tone={layers.radar ? 'green' : 'neutral'} onClick={() => toggleLayer('radar')} />
+        <TouchKey label="AIS" subLabel={layers.ais ? aisStatus : 'OFF'} format="wide" className="pw"
+          aria-pressed={layers.ais} title={aisError || aisStatus}
+          data-tone={aisError ? 'amber' : layers.ais ? 'green' : 'neutral'} onClick={() => toggleLayer('ais')} />
+      </>}
     </KeyGroup>
     {navOpen && <div className="nav-tools">
       <NavigationTools aisControls={aisControls} onZone={onZone} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />

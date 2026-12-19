@@ -38,7 +38,7 @@ In SIM choose **NAV → Zone → Rectangle**. Tap opposite corners on empty map 
 
 ## External AIS display
 
-**AIS FILE** reads a local NMEA recording up to 5 MB. **NAV → Live AIS** requests an external Open Waters connection for the Toulon area. No connection is attempted at startup. The supplied `public/samples/ais-demo.nmea` contains five fictional vessels. Positions expire 120 s after reception or import. The age shown for files is time since import. A new source replaces the previous measurements.
+Select **NAV → Live AIS** to connect to Open Waters near Toulon. The AIS key shows the number of vessels or a feed error. Hiding the layer keeps the connection open. Select **Stop live AIS** to disconnect. **NAV → Import NMEA** accepts local recordings up to 5 MB. No connection or simulated vessel starts automatically. External positions expire after 120 seconds and stay outside UCI and the exercise bus.
 
 In Bootstrap, **NAV → Share AIS locally** sends display data and editable notes through a separate browser channel. Enable only on a trusted origin. Every listening page in the same storage partition can receive these data. Notes belong to the map session, keyed by MMSI. Display traffic is excluded from UCI, exercise plots and the Dev relay. Separate devices or isolated PWA partitions cannot share this overlay.
 

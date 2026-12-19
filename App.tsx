@@ -61,8 +61,9 @@ const INITIAL_ENTITIES: Entity[] = [
 
 // Anchor exercise objects once. Subsequent GPS fixes must never drag the scenery.
 function initialEntities(anchor?: Position): Entity[] {
-  const dense = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks') === 'dense';
-  const fixtures = dense ? [...SYNTHETIC_SURFACE_TRACKS, ...DENSE_SURFACE_TRACKS] : SYNTHETIC_SURFACE_TRACKS;
+  const scenario = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks');
+  const fixtures = scenario === 'dense' ? [...SYNTHETIC_SURFACE_TRACKS, ...DENSE_SURFACE_TRACKS]
+    : scenario === 'fixtures' ? SYNTHETIC_SURFACE_TRACKS : [];
   const at = (bearing: number, metres: number) => getDestinationPoint(anchor.lat, anchor.lon, metres, bearing);
   const local = !anchor ? INITIAL_ENTITIES : INITIAL_ENTITIES.map(e => ({
     ...e, label: 'SIM ' + e.label,
@@ -278,7 +279,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     return () => { clearInterval(timer); status.postMessage(null); status.close(); };
   }, [real, mirror, gps.live]);
   const airplan=useAirplan(shared && !frame && !['oms','owp-geographic'].includes(new URLSearchParams(location.search).get('sigma') ?? ''),peer.zone,peer.saveZone);
-  const broadcasts = entities.filter(e => (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
+  const realAis = useRealAis();
+  const realAisTracks = realAis.tracks;
+  // A feed outage must never replace external positions with exercise contacts.
+  const externalAis = realAis.isConnecting || realAis.isConnected || !!realAis.error || realAisTracks.length > 0;
+  const broadcasts = entities.filter(e => (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || (systems.ais && !externalAis)));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
   function locateTrack(id: string) {
     if (frame || !displayEntities.some(e=>e.id===id)) return;
@@ -287,15 +292,14 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   }
   useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities, locateTrack);
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems, locateTrack);
-  const realAis = useRealAis();
-  const realAisTracks = realAis.tracks;
   const aisDisplay=useAisDisplay(realAisTracks,!!realAis.error,locateTrack);
   const [fileError,setFileError]=useState('');
   const displayEntities = useMemo(() =>
     [...entities, ...peer.tracks, ...exercise.tracks, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
       && (entity.type !== EntityType.ENEMY || systems.radar)
-      && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar : systems.ais))),
-    [entities, peer.tracks, exercise.tracks, realAisTracks, hiddenTracks, systems]);
+      && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar
+        : systems.ais && (!externalAis || entity.id.startsWith('ais-'))))),
+    [entities, peer.tracks, exercise.tracks, realAisTracks, externalAis, hiddenTracks, systems]);
   const contacts = displayEntities.filter(isSurfaceTrack);
   const focusedContact = displayEntities.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
@@ -385,10 +389,20 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     setInspection(null);
   };
 
-  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide') => {
+  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => {
+    setRoutesOpen(false);
+    if (action === 'unhide') {
+      // Recovery: the track is hidden, so it is no longer in `contacts`; take the id
+      // back out first so the set order keeps driving the LIFO sequence.
+      setHiddenTracks(previous => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
+      return;
+    }
     const contact = contacts.find(track => track.id === id);
     if (!contact || (contact.received && action === 'classify')) return;
-    setRoutesOpen(false);
     if (action === 'classify') {
       setInspection({ id, action: 'details', classifying: true });
     } else if (action === 'focus') {
@@ -688,6 +702,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             onWaypointAction={inspectEntity}
             onDirectTo={handleDirectTo}
             onContactAction={handleContactAction}
+            hiddenTracks={hiddenTracks}
             fixes={route?.fixes} routeSegments={routeSegments}
             guidancePosition={frame && !frame.complete ? frame.leg.to.position : canMark ? destination : undefined}
             onZoom={level => { if (level !== zoomLevel) zoomTo(level); }}
@@ -771,20 +786,28 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
             onZone={airplan.open ? ()=>{setNavOpen(false); setInspection(null); airplan.open?.();} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
-            onLoadAisFile={() => aisFileInputRef.current?.click()}
             aisTrackCount={realAisTracks.length}
             aisError={fileError || realAis.error || undefined}
+            aisLive={realAis.isConnected}
+            aisConnecting={realAis.isConnecting}
             aisControls={<>
-              <SigmaButton onClick={()=>{
-                if (realAis.isConnected) {realAis.disconnect();aisDisplay.setShared(false);return;}
+              <SigmaButton onClick={() => {
+                if (realAis.isConnected || realAis.isConnecting) {
+                  realAis.disconnect();
+                  aisDisplay.setShared(false);
+                  return;
+                }
                 setFileError('');
-                setSystems(prev=>({...prev,ais:true}));
+                setSystems(prev => ({ ...prev, ais: true }));
                 realAis.connect();
-              }}>{realAis.isConnected?'Stop live AIS':'Live AIS · Open Waters · Toulon'}</SigmaButton>
+              }}>{realAis.isConnected || realAis.isConnecting ? 'Stop live AIS' : 'Live AIS · Open Waters · Toulon'}</SigmaButton>
+              {!realAis.isConnected && !realAis.isConnecting &&
+                <SigmaButton onClick={() => aisFileInputRef.current?.click()}>Import NMEA</SigmaButton>}
               {bootstrapMode && <SigmaButton aria-pressed={aisDisplay.shared} onClick={()=>aisDisplay.setShared(!aisDisplay.shared)}>
                 Share AIS locally · {aisDisplay.shared?'On':'Off'}
               </SigmaButton>}
-              <p role="status">{fileError || realAis.error || (realAis.isConnected?'Live':realAisTracks.length?'File / last fixes':'No external positions')}
+              <p role="status">{fileError || realAis.error || (realAis.isConnecting ? 'Connecting…' : realAis.isConnected ? 'Live'
+                : realAisTracks.length ? 'NMEA file' : 'No external positions')}
                 {aisDisplay.shared && ' · Same browser only'}</p>
             </>}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
