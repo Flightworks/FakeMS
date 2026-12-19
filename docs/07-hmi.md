@@ -59,3 +59,15 @@ These Chromium captures use simulation and the bundled overview. The [six-second
 [Reordering](review/after-steps.png) · [Field catalogue](review/after-catalog.png) · [Night](review/ruler-night.png) · [Slate](review/ruler-slate.png) · [Day](review/ruler-day.png)
 
 On touch hardware verify slow pinches, deliberate holds, both orders of finger release, short and nearly vertical spans, moving Heading-Up, viewport changes and recovery after interruption. Record device and test conditions, false activations and missed pinches. Owner acceptance remains open.
+
+## Paired display and offline review
+
+In the paired build, load both applications online before disconnecting. Check NAV for PWA readiness. **NAV → Open Sensors** places the peer beside or below the map. This keeps both views in the same browser context when iPadOS isolates Home Screen applications. Share GPS and marks explicitly in REAL. Turning off sharing or leaving REAL disables the mirror. Opening a pane alone does not grant consent. A short ownship tap keeps the existing detail toggle and exposes **Point AZ/DIST**. A hold still opens the radial menu.
+
+Install each application from its directory URL with Safari’s Add to Home Screen. Close previous windows after updating. Check the installed copies online once, then reopen with Wi-Fi and cellular disabled. The bundled overview is available offline. Online street tiles need a connection. Deleting website data can erase local work.
+
+### Separate Dev installations
+
+With both apps online under the same Dev login, select the mode first, then NAV → Pair Sensors PWA. Enter the eight digits under Liaison PWA on the separate display. The Dev relay carries released exercise data via Cloudflare. GPS and marks require an additional Sensor display action. Do not send sensitive data. Check for two different fresh timestamps and coordinates during travel. An amber LAST FIX is historical. Check precise location permissions and hardware if it persists. End PWA link before leaving the session. A change of mode resets the pairing. This does not discover peers on an offline LAN. The integrated panel remains available when both apps share a browser context.
+
+While Sensor display is enabled in REAL, a missing fix keeps the shared fixed marks available as relative origins. No last fix or moving objects are sent during the outage. Turning sharing off clears the mirror. This display data remains outside the UCI geographic service.

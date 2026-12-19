@@ -103,3 +103,13 @@
 .catalog progress{max-width:90px}
 .review-links {display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
 .review-links a {display:inline-flex;align-items:center;min-height:var(--hmi-hit);padding:0 12px;border:var(--hmi-line);border-radius:var(--sigma-radius);background:var(--sigma-surface);color:var(--sigma-accent);font-size:14px}
+
+.workspace .tcp.sensor-pane {display:flex;flex-direction:column;padding:0;overflow:hidden}
+.sensor-pane .sigma-panel__heading {padding-left:12px}
+.sensor-pane .tcp-close {margin-right:8px;flex-shrink:0}
+.sensor-pane iframe {width:100%;flex:1;min-height:0;border:0;background:var(--sigma-background)}
+
+.own-short {position:absolute;z-index:45;bottom:75px;left:50%;transform:translateX(-50%);display:flex;gap:4px;white-space:nowrap}
+.sensor-pane > .sigma-button {flex-shrink:0;margin:0 6px 6px}
+.workspace .tcp.sensor-pane .sigma-panel__heading {color:var(--sigma-text);flex-shrink:0}
+.sensor-pane iframe {display:block;min-width:0}

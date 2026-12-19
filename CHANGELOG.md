@@ -1,6 +1,25 @@
 # Changelog
  
  All notable changes to this project will be documented in this file.
+## [1.7.4] - Dev
+
+- Accept session-only identification changes for visible synthetic RADAR and AIS tracks from Sensors.
+
+
+## [1.7.3] - Dev
+
+- While Sensor display is enabled, keep sharing fixed REAL marks during GPS acquisition or loss. No last fix or simulated position is substituted.
+
+## [1.7.2] - Dev
+
+- Recover a silent or failing location watch with independent fresh requests and foreground recovery. Repeated coordinates with the same timestamp do not refresh the fix.
+- Pair separate Dev installations from NAV. The optional display relay requires connectivity and an explicit GPS sharing action.
+
+## [1.7.1] - Dev
+
+- Cache the directory URL for offline use and normalize redirected navigation responses for WebKit.
+- Draw scenario air contacts with the same symbol generator as other tracks.
+- In the paired build, open Sensors from NAV. Tap ownship for Point AZ/DIST. REAL position sharing remains opt-in.
 
 ## [1.7.0] - Review candidate
 

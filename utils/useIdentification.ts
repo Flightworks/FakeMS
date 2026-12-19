@@ -1,0 +1,51 @@
+import {useEffect, useRef, type Dispatch, type SetStateAction} from 'react';
+import {EntityType, trackIdentifications, type Entity} from '../types';
+import {scenarioTrackPresentation} from './scenarioTracks';
+import {isSurfaceTrack, type SurfaceClassification} from './surfaceTracks';
+import {releaseToPeer} from './displaySession';
+
+export const identityTopic = 'sigma.demo.identification.v1';
+export const validIdentity = (value:unknown): value is SurfaceClassification =>
+  trackIdentifications.some(name=>name.toLowerCase()===value);
+
+function current(entity:Entity) {
+  if (entity.type===EntityType.ENEMY || (isSurfaceTrack(entity) && !entity.received))
+    return scenarioTrackPresentation(entity)?.identification.toLowerCase();
+}
+
+// Only scenario entities on the shared display are addressable. Never touch
+// the geographic provider, ownship, or another producer's contacts.
+export function useIdentification(enabled:boolean, real:boolean, visible:Entity[],
+  update:Dispatch<SetStateAction<Entity[]>>) {
+  const view=useRef(visible);
+  view.current=visible;
+  useEffect(()=>{
+    if (!enabled || typeof BroadcastChannel==='undefined') return;
+    const channel=new BroadcastChannel(identityTopic);
+    const session=crypto.randomUUID();
+    const key=(e:Entity)=>real ? e.id : 'fakems/'+e.id;
+    function send() {
+      const items=view.current.filter(current).map(e=>({id:key(e),identity:current(e)}));
+      const state={kind:'map',session,time:Date.now(),items};
+      channel.postMessage(state);
+      releaseToPeer('identity',state);
+    }
+    channel.onmessage=({data})=>{
+      if (data?.kind!=='change' || data.session!==session || !Number.isFinite(data.time)
+        || Math.abs(Date.now()-data.time)>4500 || !validIdentity(data.identity)
+        || !validIdentity(data.expected) || !view.current.some(e=>key(e)===data.id && current(e)===data.expected)) return;
+      const identity:SurfaceClassification=data.identity;
+      const identification=trackIdentifications.find(name=>name.toLowerCase()===identity)!;
+      update(list=>list.map(e=>{
+        if (key(e)!==data.id || current(e)!==data.expected) return e;
+        if (isSurfaceTrack(e)) return {...e,classification:identity};
+        // The stock label includes the initial affiliation.
+        return {...e,label:e.label.replace(/^(SIM )?HOSTILE /,'$1RADAR '),
+          trackPresentation:{domain:'Air',identification}};
+      }));
+    };
+    send();
+    const timer=setInterval(send,500);
+    return ()=>{clearInterval(timer);channel.close();};
+  },[enabled,real,update]);
+}

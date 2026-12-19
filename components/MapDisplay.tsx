@@ -1,3 +1,6 @@
+import { generateTrackSymbol } from '../utils/trackSymbol';
+import { scenarioTrackPresentation } from '../utils/scenarioTracks';
+import { TrackSymbolMark } from './TrackSymbolMark';
 import {Ruler} from "../hmi/map/measurement/Ruler";
 import {distanceBetween,bearingBetween} from "../utils/geo";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +9,7 @@ import { Circle, CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { EntityType, StabMode, type Entity, type Position, type PrototypeSettings, type SystemStatus } from '../types';
-import { HelicopterSymbol, WaypointSymbol, EnemySymbol, AirportSymbol } from './IconSymbols';
+import { HelicopterSymbol, WaypointSymbol, AirportSymbol } from './IconSymbols';
 import { PieMenu, type PieMenuOption, type PieMenuProps } from '@flightworks/sigma-ui/pie-menu';
 import { StabilizedMap, createStabilizedMarkerIcon, type MapContext, type StabilizedMapProps } from '@flightworks/sigma-map/stabilized';
 import type { sampleMission } from '../utils/mission';
@@ -413,7 +416,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   // Position changes every frame. Preserve the marker DOM during a press.
   const icons = useRef(new Map<string, { key: string; icon: L.DivIcon }>());
   const createEntityIcon = (entity: Entity, rotation: number, isSelected: boolean) => {
-    const key = JSON.stringify([entity.label, entity.type, isSelected, real, fresh, rotation, entity.heading]);
+    const key = JSON.stringify([entity.label, entity.type, isSelected, real, fresh, rotation, entity.heading, entity.speed, entity.trackPresentation, gestureSettings.showSpeedVectors]);
     const entry = icons.current.get(entity.id);
     if (entry?.key === key) return entry.icon;
     let IconComponent;
@@ -425,12 +428,22 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           <circle cx="24" cy="24" r="9" fill={fresh ? '#00a2de' : '#a66b12'} stroke="white" strokeWidth="3" />
         </svg> : <HelicopterSymbol />;
         break;
-      case EntityType.ENEMY: IconComponent = <EnemySymbol selected={isSelected} />; break;
+      case EntityType.ENEMY:
+      case EntityType.FRIENDLY:
+        IconComponent = <TrackSymbolMark model={generateTrackSymbol({
+          ...scenarioTrackPresentation(entity), selected: isSelected, courseDeg: entity.heading,
+          speedKt: entity.speed == null ? undefined : Math.round(entity.speed),
+          sensor: entity.type === EntityType.ENEMY ? 'RADAR' : undefined,
+          mapRotationDeg: rotation, showVector: gestureSettings.showSpeedVectors,
+          viewportWidthPx: window.innerWidth,
+        })}/>;
+        break;
       case EntityType.AIRPORT: IconComponent = <AirportSymbol selected={isSelected} />; break;
       default: IconComponent = <WaypointSymbol selected={isSelected} />;
     }
 
-    const icon = createStabilizedMarkerIcon(entity.id, entity.label, IconComponent, rotation, entity.heading);
+    const icon = createStabilizedMarkerIcon(entity.id, entity.label, IconComponent, rotation,
+      entity.type === EntityType.OWNSHIP ? entity.heading : undefined);
     icons.current.set(entity.id, { key, icon });
     return icon;
   };
