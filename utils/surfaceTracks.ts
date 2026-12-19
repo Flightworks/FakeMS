@@ -9,7 +9,7 @@ import { EntityType, type Entity, type Position } from '../types';
 import { fakeMsSystemId } from './geographicIdentity';
 import { mapPositionAtClientPoint } from './mapPosition';
 
-export type SurfaceClassification = 'neutral' | 'hostile' | 'suspect' | 'unknown';
+export type SurfaceClassification = 'friend' | 'neutral' | 'hostile' | 'suspect' | 'unknown';
 
 export interface SurfaceTrack extends Entity {
   type: EntityType.SURFACE_TRACK;

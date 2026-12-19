@@ -47,6 +47,40 @@ describe('REAL ownship acquisition', () => {
   });
 
   const active = () => watches.filter(watch => !watch.cleared);
+  it('recovers motion through one fresh request despite repeated unavailable events', () => {
+    let finish: Watch['ok'];
+    const probe = vi.fn((ok:Watch['ok'])=>{finish=ok;});
+    navigator.geolocation.getCurrentPosition = probe;
+    const {result}=renderHook(()=>useGps(true));
+    publish(48.39);
+    for(let i=0;i<8;i++) {
+      act(()=>active()[0].fail({code:2}));
+      act(()=>vi.advanceTimersByTime(1000));
+    }
+    expect(probe).toHaveBeenCalledTimes(1);
+    act(()=>finish(position(Date.now(),48.391)));
+    expect(result.current.fix?.position.lat).toBe(48.391);
+    expect(result.current.fix?.speed).toBeGreaterThan(0);
+    expect(active()).toHaveLength(1);
+  });
+
+  it('does not renew the fix from duplicate callbacks or after permission denial',()=>{
+    let finish: Watch['ok'];
+    navigator.geolocation.getCurrentPosition=ok=>{finish=ok;};
+    const {result}=renderHook(()=>useGps(true));
+    const old=position(Date.now(),48.39);
+    act(()=>active()[0].ok(old));
+    for(let i=0;i<22;i++) {
+      act(()=>vi.advanceTimersByTime(1000));
+      act(()=>active()[0].ok(old));
+    }
+    expect(result.current.live).toBe(false);
+    act(()=>active()[0].fail({code:1}));
+    act(()=>finish(position(Date.now(),48.4)));
+    expect(result.current.status).toContain('denied');
+    expect(result.current.fix?.position.lat).toBe(48.39);
+    expect(active()).toHaveLength(0);
+  });
 
   function publish(lat: number, speed: number | null = null, heading: number | null = null, accuracy = 5, lon = -4.49) {
     act(() => { active().at(-1)?.ok(position(Date.now(), lat, speed, heading, accuracy, lon)); });

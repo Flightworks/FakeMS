@@ -4,7 +4,7 @@ import type { AmplifierVisibility, SurfaceTrack } from '../surfaceTracks';
 import type { TrackSymbolInput } from './model';
 
 const identificationOf = {
-  neutral: 'Neutral',
+  friend: 'Friend', neutral: 'Neutral',
   hostile: 'Hostile',
   suspect: 'Suspect',
   unknown: 'Unknown',

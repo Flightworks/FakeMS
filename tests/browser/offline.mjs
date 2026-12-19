@@ -18,6 +18,10 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
       name: 'review-auth-response',
       configurePreviewServer(server) {
         server.middlewares.use((request, response, next) => {
+          if (request.url === base+'index.html') {
+            response.writeHead(308, {Location:base});
+            return response.end();
+          }
           if (!denial || !request.url.startsWith(base)) return next();
           response.writeHead(denial, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
           response.end('Access denied');
@@ -65,6 +69,7 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   assert.equal(manifest.startUrl, appUrl);
   assert.equal(manifest.scope, appUrl);
 
+  assert.equal(await page.evaluate(async () => (await caches.match(location.href))?.redirected), false);
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.fakems-offline-grid .leaflet-tile').first()).toBeVisible();

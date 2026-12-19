@@ -3,7 +3,7 @@ const index = new URL('index.html', scope);
 const shellPrefix = `fake-ms:${scope.pathname}:shell:`;
 const shellCache = shellPrefix + SHELL_VERSION;
 const tileCache = `fake-ms:${scope.pathname}:tiles`;
-const shellAssets = new Set(PRECACHE_ASSETS.map(path => new URL(path, scope).href));
+const shellAssets = new Set(PRECACHE_ASSETS.map(path => path === 'index.html' ? scope.href : new URL(path, scope).href));
 
 self.addEventListener('install', event => {
   const requests = [...shellAssets].map(url => new Request(url, { cache: 'reload', credentials: 'same-origin' }));
@@ -34,6 +34,19 @@ async function cached(url) {
   }
 }
 
+// Cloudflare redirects index.html to the directory. WebKit rejects a followed
+// redirect when a navigation is intercepted with redirect mode "manual".
+function navigationResponse(response) {
+  if (!response.redirected) return response;
+  const final = new URL(response.url);
+  if (final.origin !== scope.origin || ![scope.pathname, scope.pathname + 'index.html'].includes(final.pathname)) {
+    return Response.error();
+  }
+  return new Response(response.body, {
+    status: response.status, statusText: response.statusText, headers: response.headers,
+  });
+}
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -46,14 +59,14 @@ self.addEventListener('fetch', event => {
       // Return HTTP errors (including 401/403) rather than hiding them with an old page.
       try {
         const preload = await event.preloadResponse;
-        return preload ?? await fetch(request);
+        return navigationResponse(preload ?? await fetch(request));
       } catch (error) {
-        const offline = await cached(index.href);
-        if (offline) return offline;
+        const offline = await cached(scope.href);
+        if (offline) return navigationResponse(offline);
         throw error;
       }
     })());
-  } else if (shellAssets.has(url.href)) {
+  } else if (url.href !== scope.href && shellAssets.has(url.href)) {
     event.respondWith((async () => (await cached(url.href)) ?? fetch(request))());
   }
 });

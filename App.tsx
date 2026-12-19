@@ -1,4 +1,6 @@
-import {Workspace} from './hmi/ui/Layout';
+import {useIdentification} from './utils/useIdentification';
+import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
+import {Workspace, ControlPanel} from './hmi/ui/Layout';
 import { Toolbox } from './hmi/ui/Toolbox';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -236,10 +238,43 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [systems, setSystems] = useState<SystemStatus>({ radar: true, adsb: true, ais: false, eots: true });
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
+  const pair = useDisplaySession();
   const [mirror, setMirror] = useState(false);
+  const [sensorsOpen, setSensorsOpen] = useState(false);
+  const [ownActions,setOwnActions] = useState(false);
+  const [sensorUrl,setSensorUrl] = useState('/sensors/');
+  const sensorFrame = useRef<HTMLIFrameElement>(null);
+  function openSensors(fromOwnship: boolean) {
+    setOwnActions(false);
+    setNavOpen(false);
+    setMissionOpen(false);
+    setRoutesOpen(false);
+    if (!sensorsOpen) {
+      setSensorUrl(fromOwnship ? '/sensors/?from=ownship' : '/sensors/');
+      setSensorsOpen(true);
+    } else if (fromOwnship) {
+      sensorFrame.current?.contentWindow?.postMessage('sigma:point-from-ownship',location.origin);
+    }
+  }
+  useEffect(() => { if (!real) setMirror(false); }, [real]);
+  useEffect(() => {
+    if (!bootstrapMode || !real || typeof BroadcastChannel === 'undefined') return;
+    // Status only. Location and marks remain on the opt-in display channel.
+    const status = new BroadcastChannel('fakems.device-status.v1');
+    const send = () => {
+      const info={time:Date.now(),state:!mirror?'off':gps.live?'live':'waiting'};
+      status.postMessage(info);
+      releaseToPeer('status',info);
+    };
+    status.onmessage = event => { if (event.data === 'query') send(); };
+    send();
+    const timer = setInterval(send, 1000);
+    return () => { clearInterval(timer); status.postMessage(null); status.close(); };
+  }, [real, mirror, gps.live]);
   const broadcasts = entities.filter(e => !hiddenTracks.has(e.id)
     && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
+  useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities);
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
   const displayEntities = useMemo(() =>
     [...entities, ...peer.tracks, ...exercise].filter(entity => !hiddenTracks.has(entity.id)
@@ -368,6 +403,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     setMissionOpen(false);
     setNavOpen(false);
     setInspection(null);
+    setSensorsOpen(false);
     setRoutesOpen(true);
     setSidebarOpen(false);
   };
@@ -486,10 +522,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   }
 
   function toggleWidget(widget: 'nav' | 'mission') {
+    setOwnActions(false);
     setInspection(null);
     setSidebarOpen(false);
     setRoutesOpen(false);
     setNavOpen(widget === 'nav' && !navOpen);
+    if (widget === 'mission') setSensorsOpen(false);
     setMissionOpen(widget === 'mission' && !missionOpen);
   }
 
@@ -592,7 +630,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   return (
     <Workspace
       className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
-      data-theme={theme} split={missionOpen||routesOpen} full={!!openDoc||versions}
+      data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
       style={{ '--ui-scale': prototypeSettings.uiScale } as any}
     >
       <div className="map-workspace">
@@ -610,8 +648,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             ownship={ownship} origin={origin} entities={frame ? displayEntities.filter(isSurfaceTrack) : displayEntities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
             waypoints={frame ? waypoints.filter(point => routeLabels.has(point.id) || point.provenance === 'received') : waypoints}
             real={real} streets={streets} gpsFix={real ? gps.fix : undefined} fresh={gps.live} trail={trail} onMapStatus={setMapStatus}
-            onHook={id => { setHookId(id); if(id) setInspection(null); }}
-            onOwnshipTap={toggleDeclutter}
+            onHook={id => { setOwnActions(false); setHookId(id); if(id) setInspection(null); }}
+            onOwnshipTap={()=>{
+              toggleDeclutter();
+              if (bootstrapMode && !frame) setOwnActions(current=>!current);
+            }}
             centerMenuOpen={centerMenuOpen}
             onCloseCenterMenu={() => setCenterMenuOpen(false)}
             rehearsal={frame}
@@ -697,6 +738,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
 
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
+            pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
+            onSensors={bootstrapMode ? () => openSensors(false) : undefined}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}
             missionOpen={missionOpen} onMission={() => toggleWidget('mission')}
@@ -714,6 +757,10 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
 
       </>}
 
+      {ownActions && !navOpen && !frame && !inspection && <div role="group" aria-label="Ownship actions" className="own-short">
+        <SigmaButton onClick={()=>openSensors(true)}>Point AZ/DIST</SigmaButton>
+        <SigmaButton aria-label="Dismiss ownship actions" onClick={()=>setOwnActions(false)}>×</SigmaButton>
+      </div>}
       {origin && scale && <div className="map-scale" style={{ width: scale / metersPerPixel }}>
         {scale >= 1000 ? (scale / 1000) + ' km' : scale + ' m'}
       </div>}
@@ -793,6 +840,13 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         </Toolbox>
       )}
       </div>
+        {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
+          {real && pair.code && <small className="text-white">GPS and marks will also go to the paired display via Cloudflare.</small>}
+          {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
+            {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
+          </SigmaButton>}
+          <iframe ref={sensorFrame} title="Sigma Sensors" src={sensorUrl} allow="geolocation 'none'" />
+        </ControlPanel>}
         {missionOpen && <ActivityPanel mode={ownshipNavMode} track={track} elapsed={elapsed}
           storageFailed={storageFailed} points={localWaypoints} ready={canMark}
           onStart={() => {

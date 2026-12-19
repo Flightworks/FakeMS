@@ -182,7 +182,7 @@ export const trackSymbolCatalog: readonly TrackSymbolExample[] = [
     id: 'friend-surface',
     group: 'review',
     title: 'Friend',
-    look: 'Blue square and the label 221 F. Friend is a local identification that already exists for scenario tracks. It is not one of the four AIS colors, and those contacts do not use it.',
+    look: 'Blue square and the label 221 F. Friend is a local identification that already exists for scenario tracks. It can also be assigned to an exercise contact from Sensors.',
     input: surface({ identification: 'Friend', trackNumber: 221 }),
   },
   {
