@@ -21,16 +21,18 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onAdd, o
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const external = track.id.startsWith('ais-');
   const observed = Date.parse(track.observedAt ?? '');
   const age = Number.isFinite(observed) ? Math.max(0, Math.floor((now - observed) / 1000)) : null;
   return (
     <Toolbox onClose={onClose} title={`${track.metadata?.sensor ?? 'Surface'} track ${track.trackNumber}`}>
-      <p className="mb-2 text-sm text-slate-300 capitalize">{track.classification} · {track.received ? 'Received synthetic · Read-only' : 'Simulated'}</p>
+      {external ? <p>{track.metadata?.source === 'openwaters' ? 'Live · Open Waters' : 'NMEA file'} · MMSI {String(track.trackNumber).padStart(9, '0')} · {track.label}</p>
+        : <p className="mb-2 text-sm text-slate-300 capitalize">{track.classification} · {track.received ? 'Received synthetic · Read-only' : 'Simulated'}</p>}
       <PositionFields position={track.position} />
       <p className="mb-3 font-mono text-sm">
-        {track.speedAvailable === false ? 'Speed unavailable' : `${track.speed} kt`} · {track.courseAvailable === false ? 'Course unavailable' : `${Math.round(track.heading) % 360}° true`}
+        {track.speedAvailable === false ? 'Speed unavailable' : `${track.speed} kt`} · {track.courseAvailable === false ? 'Course unavailable' : `${Math.round(track.course ?? track.heading) % 360}° true`}
       </p>
-      <p className="mb-3 text-sm text-slate-300">Fixture age {age === null ? 'unavailable' : `${age} s`}</p>
+      <p className="mb-3 text-sm text-slate-300">{external ? 'Received' : 'Fixture age'} {age === null ? 'unavailable' : `${age} s`}</p>
       {classifying && !track.received && <SigmaSelect label="Classification" value={track.classification} onChange={event => {
         const value = classifications.find(item => item === event.target.value);
         if (value) onClassify(value);

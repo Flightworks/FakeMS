@@ -30,6 +30,10 @@ Build with `npm run build -- --mode bootstrap`. Bootstrap opens in **SIM** and r
 
 For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **WPT → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
 
+## External AIS display
+
+Select **NAV → Live AIS** to connect to Open Waters near Toulon. The AIS key shows the number of vessels or a feed error. Hiding the layer keeps the connection open. Select **Stop live AIS** to disconnect. **NAV → Import NMEA** accepts local recordings up to 5 MB. No connection or simulated vessel starts automatically. External positions expire after 120 seconds and stay outside UCI and the exercise bus.
+
 [Interface guide](docs/03-interface-guide.md) · [Device settings](docs/04-configuration.md) · [Scratchpad](docs/05-scratchpad-guide.md) · [Build, tests and exchange](docs/06-sigma-sdk.md)
 
 ## 🛠️ Technology Stack

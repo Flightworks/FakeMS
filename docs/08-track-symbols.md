@@ -41,7 +41,7 @@ The speed line is 1.5 CSS px per knot, measured from the edge of the frame, and 
 ## How to try it
 
 1. Open `?symbols=catalog`. Read the sentence under each picture. The card shows the whole symbol. The map marker stays 48 CSS px, so the overlap rules (88 px and 52 px) stay valid, and on the map the speed line can extend past the marker.
-2. Open `?nav=sim`, turn AIS on, and compare the four contacts with the first four cards.
+2. Open `?nav=sim&tracks=fixtures`, turn AIS on, and compare the four contacts with the first four cards.
 3. Open `?nav=sim&tracks=dense` to see crowded labels drop the speed, then the number. Select one contact with INFO. Its labels stay.
 
 ## Dependency choice

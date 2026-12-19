@@ -223,7 +223,7 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
   const sensor = track.metadata?.sensor;
   const icon = useMemo(() => createStabilizedMarkerIcon(id, sensor ? sensor + ' · ' + track.label : '', (
     <SurfaceTrackSymbol track={track} {...{ rotation, selected, showVector, amplifiers }} />
-  ), rotation), [id, track.label, sensor, classification, trackNumber, heading, speed, rotation, selected, showVector, amplifiers, received, speedAvailable, courseAvailable, environment, entityStatus, track.trackPresentation]);
+  ), rotation), [id, track.label, sensor, classification, trackNumber, heading, track.course, speed, rotation, selected, showVector, amplifiers, received, speedAvailable, courseAvailable, environment, entityStatus, track.trackPresentation]);
   return <Marker position={[track.position.lat, track.position.lon]} icon={icon} eventHandlers={events} zIndexOffset={selected ? 1000 : 0} />;
 }
 

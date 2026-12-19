@@ -1,3 +1,4 @@
+import { useRealAis } from './utils/useRealAis';
 import {useIdentification} from './utils/useIdentification';
 import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
@@ -58,8 +59,9 @@ const INITIAL_ENTITIES: Entity[] = [
 
 // Anchor exercise objects once. Subsequent GPS fixes must never drag the scenery.
 function initialEntities(anchor?: Position): Entity[] {
-  const dense = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks') === 'dense';
-  const fixtures = dense ? [...SYNTHETIC_SURFACE_TRACKS, ...DENSE_SURFACE_TRACKS] : SYNTHETIC_SURFACE_TRACKS;
+  const scenario = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tracks');
+  const fixtures = scenario === 'dense' ? [...SYNTHETIC_SURFACE_TRACKS, ...DENSE_SURFACE_TRACKS]
+    : scenario === 'fixtures' ? SYNTHETIC_SURFACE_TRACKS : [];
   const at = (bearing: number, metres: number) => getDestinationPoint(anchor.lat, anchor.lon, metres, bearing);
   const local = !anchor ? INITIAL_ENTITIES : INITIAL_ENTITIES.map(e => ({
     ...e, label: 'SIM ' + e.label,
@@ -271,16 +273,23 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     const timer = setInterval(send, 1000);
     return () => { clearInterval(timer); status.postMessage(null); status.close(); };
   }, [real, mirror, gps.live]);
+  const aisFileInputRef = useRef<HTMLInputElement>(null);
+  const realAis = useRealAis();
+  const realAisTracks = realAis.tracks;
+  const [fileError, setFileError] = useState('');
+  // A feed outage must never replace external positions with exercise contacts.
+  const externalAis = realAis.isConnecting || realAis.isConnected || !!realAis.error || realAisTracks.length > 0;
   const broadcasts = entities.filter(e => !hiddenTracks.has(e.id)
-    && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || systems.ais));
+    && (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || (systems.ais && !externalAis)));
   useDeviceDisplay(real && bootstrapMode && mirror, gps.live ? gps.fix : null, broadcasts, localWaypoints);
   useIdentification(bootstrapMode && (!real || (mirror && gps.live)), real, broadcasts, setEntities);
   const exercise = useExercisePlots(bootstrapMode, real, ownship, broadcasts, systems);
   const displayEntities = useMemo(() =>
-    [...entities, ...peer.tracks, ...exercise].filter(entity => !hiddenTracks.has(entity.id)
+    [...entities, ...peer.tracks, ...exercise, ...realAisTracks].filter(entity => !hiddenTracks.has(entity.id)
       && (entity.type !== EntityType.ENEMY || systems.radar)
-      && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar : systems.ais))),
-    [entities, peer.tracks, exercise, hiddenTracks, systems]);
+      && (!isSurfaceTrack(entity) || (entity.metadata?.sensor === 'RADAR' ? systems.radar
+        : systems.ais && (!externalAis || entity.id.startsWith('ais-'))))),
+    [entities, peer.tracks, exercise, realAisTracks, externalAis, hiddenTracks, systems]);
   const contacts = displayEntities.filter(isSurfaceTrack);
   const focusedContact = contacts.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
@@ -707,6 +716,19 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         )}
       </div>
 
+      <input ref={aisFileInputRef} type="file" accept=".nmea,.txt,.log" className="hidden"
+        onChange={async ev => {
+          const file = ev.target.files?.[0];
+          if (!file) return;
+          ev.target.value = '';
+          try {
+            if (file.size>5000000) throw new Error();
+            realAis.loadFile(await file.text());
+            setFileError('');
+            setSystems(prev=>({...prev,ais:true}));
+          } catch {setFileError('Cannot read file (5 MB maximum)');}
+        }} />
+
       {frame ? <>
         <MissionPanel rehearsal={rehearsal} onReplay={() => startRehearsal(frame.mission)} onExit={exitRehearsal} />
         <div className="absolute left-3 top-3 flex gap-2">
@@ -751,6 +773,25 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
             pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
+            aisTrackCount={realAisTracks.length}
+            aisError={fileError || realAis.error || undefined}
+            aisLive={realAis.isConnected}
+            aisConnecting={realAis.isConnecting}
+            aisControls={<>
+              <SigmaButton onClick={() => {
+                if (realAis.isConnected || realAis.isConnecting) {
+                  realAis.disconnect();
+                  return;
+                }
+                setFileError('');
+                setSystems(prev => ({ ...prev, ais: true }));
+                realAis.connect();
+              }}>{realAis.isConnected || realAis.isConnecting ? 'Stop live AIS' : 'Live AIS · Open Waters · Toulon'}</SigmaButton>
+              {!realAis.isConnected && !realAis.isConnecting &&
+                <SigmaButton onClick={() => aisFileInputRef.current?.click()}>Import NMEA</SigmaButton>}
+              <p role="status">{fileError || realAis.error || (realAis.isConnecting ? 'Connecting…' : realAis.isConnected ? 'Live'
+                : realAisTracks.length ? 'NMEA file' : 'No external positions')}</p>
+            </>}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}
             missionOpen={missionOpen} onMission={() => toggleWidget('mission')}

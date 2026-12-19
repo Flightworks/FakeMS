@@ -10,7 +10,7 @@ test('two-finger measurement defers to pinch, excludes UI and releases cleanly',
   const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true,serviceWorkers:'block'});
   const url='http://127.0.0.1:'+server.httpServer.address().port+'/FakeMS/';
   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
-  await page.goto(url+'?nav=sim');
+  await page.goto(url+'?nav=sim&tracks=fixtures');
   const ruler=page.locator('.map-ruler');
   const scale=page.locator('.map-scale');
   await expect(scale).toBeVisible();
