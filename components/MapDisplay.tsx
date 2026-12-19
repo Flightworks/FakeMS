@@ -128,6 +128,12 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   // The SDK renders the parent ring first, followed by the open sub-menu.
   // Keep the shortcut inside this menu and use its native keyboard activation.
   const triggerByNumber = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // A second dialog would leave two different targets for the same key.
+    if (event.shiftKey && event.key === 'F10') {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
     if (!(event.target instanceof HTMLButtonElement)) return;
@@ -297,7 +303,9 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
           { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
         ]
-      : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
+      : ownshipMenu && real && !fresh
+        ? [{ label: 'WAIT GPS', icon: MapPin }]
+        : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
 
     if (onAddStop && !ownshipMenu) {
       waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
@@ -311,7 +319,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     const centerOption: PieMenuOption = {
       label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
     };
-    // CENTER always leads its ring so its direction is constant across every context.
+    // CENTER comes first. The SDK also uses the number of items to compute angles.
     const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
       centerOption,
       {
@@ -341,10 +349,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     // Track actions are grouped on the TRACK ring so NAV keeps 3 constant items in every context.
     const trackOptions: PieMenuOption[] = [];
     if (contact && onContactAction) {
-      if (localContact) {
-        trackOptions.push({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
-      }
+      // Removing CLASSIFY on a received track would shift HIDE into FOCUS's slot.
+      // Slot one always opens an inspector without writing to the source.
       trackOptions.push(
+        localContact
+          ? { label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }
+          : { label: 'DETAILS', icon: Info, action: () => onSelectEntity(subject.id) },
         { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
         { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
       );
@@ -359,16 +369,13 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       label: 'INFO', icon: Info,
       action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position),
     };
-    const slots: PieMenuOption[] = [infoOption];
-    if (!ownshipMenu) {
-      slots.push(
-        trackOptions.length > 0
-          ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
-          : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
-      );
-    }
-    slots.push({ label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions });
-    return slots;
+    return [
+      infoOption,
+      trackOptions.length > 0
+        ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
+        : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      { label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions },
+    ];
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {

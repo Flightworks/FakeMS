@@ -708,3 +708,54 @@ test('explicit NMEA import replaces the opt-in display fixtures', async t => {
   await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
   await expect(page.locator('[data-entity-id^="ais-"]')).toHaveCount(5);
 });
+
+test('TRACK uses the same gestures for exercise and received AIS contacts', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, {
+    search: '?nav=real&tracks=fixtures', hasTouch: true,
+    geolocation: { latitude: 43.116, longitude: 5.955, accuracy: 6 },
+  });
+  const menu = page.getByRole('dialog');
+  const sectorLayout = () => menu.locator('.sigma-pie-menu__choice').evaluateAll(choices =>
+    choices.slice(3).map(button => [button.innerText.trim(), button.style.left, button.style.top]));
+  await expect(page.locator('.gps-readout')).toContainText('43.11600');
+  await page.getByRole('button', { name: 'AIS OFF' }).tap();
+  await mapMarker(page, 'surface-201').tap();
+  await page.keyboard.press('2');
+  await expect(menu.getByText('FOCUS')).toBeVisible();
+  const local = await sectorLayout();
+  await page.keyboard.press('Escape');
+  await page.locator('input[accept*="nmea"]').setInputFiles('public/samples/ais-demo.nmea');
+  const received = mapMarker(page, 'ais-227001001');
+  await expect(received).toBeInViewport();
+  await received.tap();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toHaveCount(1);
+  await expect(menu.getByText('TRACK')).toBeVisible();
+  await page.keyboard.press('2');
+  await expect(menu.getByText('FOCUS')).toBeVisible();
+  const external = await sectorLayout();
+  assert.deepEqual(external.slice(1), local.slice(1));
+  assert.equal(external[0][0], 'DETAILS');
+  await expect(menu.getByText('CLASSIFY')).toHaveCount(0);
+  await page.keyboard.press('2');
+  await expect(page.getByRole('button', { name: /NAV Focus SIM CARGO 01/ })).toBeVisible();
+  await expect(received).toBeVisible();
+});
+
+test('ownship hold preserves the three map sectors and the waypoint action', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim', hasTouch: true });
+  const menu = page.getByRole('dialog');
+  await page.getByRole('group', { name: 'Stabilized map' }).press('Shift+F10');
+  const reference = await sectorOffsets(menu);
+  await page.keyboard.press('Escape');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 512, y: 384 }] });
+  await expect(menu).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(menu.getByText('WPT', { exact: true })).toBeVisible();
+  assert.deepEqual(await sectorOffsets(menu), reference);
+  await page.keyboard.press('2');
+  await expect(menu.getByText('NEW HERE')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(generatedWaypoint(page)).toHaveCount(0);
+});

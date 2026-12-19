@@ -28,6 +28,8 @@ Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact o
 
 Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
+On local and received contacts, **TRACK → FOCUS** is always second and **TRACK → HIDE** third. The first action opens classification for local tracks or details for received tracks. Holding ownship gives **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
+
 ### Static waypoints
 
 Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).

@@ -71,3 +71,22 @@ Install each application from its directory URL with Safari’s Add to Home Scre
 With both apps online under the same Dev login, select the mode first, then NAV → Pair Sensors PWA. Enter the eight digits under Liaison PWA on the separate display. The Dev relay carries released exercise data via Cloudflare. GPS and marks require an additional Sensor display action. Do not send sensitive data. Check for two different fresh timestamps and coordinates during travel. An amber LAST FIX is historical. Check precise location permissions and hardware if it persists. End PWA link before leaving the session. A change of mode resets the pairing. This does not discover peers on an offline LAN. The integrated panel remains available when both apps share a browser context.
 
 While Sensor display is enabled in REAL, a missing fix keeps the shared fixed marks available as relative origins. No last fix or moving objects are sent during the outage. Turning sharing off clears the mirror. This display data remains outside the UCI geographic service.
+
+## Pie menu review after #53
+
+The first acceptance criterion is that a practiced gesture has the same effect when the data source changes. The second is that an unavailable action cannot silently be replaced by a command with a different effect. Numeric shortcuts are optional accelerators. Use touch alone for the first evaluation.
+
+In the first version, the SDK distributed three received-track actions over the arc reserved for four local-track actions. This moved HIDE into the second keyboard position. Dropping WPT on ownship also rotated the two remaining primary actions by 25 degrees and removed NEW HERE.
+
+| On the review branch | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| Empty map or ownship | INFO | WPT | VIEW | |
+| Track | INFO | TRACK | NAV | |
+| TRACK on a local exercise contact | CLASSIFY | FOCUS | HIDE | ADD TO ROUTE |
+| TRACK on a received contact | DETAILS | FOCUS | HIDE | ADD TO ROUTE |
+
+DETAILS deliberately duplicates INFO. This preserves the other three angles without assigning a write action to a received AIS measurement. An ownship hold can create a waypoint with NEW HERE in simulation or with a fresh device position. An expired position shows WAIT GPS. Pressing Shift+F10 inside a menu keeps a single target for keyboard input.
+
+The VIEW ring is still experimental. Adding UNHIDE changes the sweep from 30 to 24 degrees. DET shifts by 21 degrees even though it remains fourth. Evaluate a separate undo control against a fixed recovery slot before adopting either in the SDK. No universal angle guarantee applies to context-dependent submenus or rehearsal commands.
+
+For a tablet check, alternate a local contact and a received contact. Focus each, drag to HIDE, restore in reverse order and repeat near each map edge. Hold ownship, open WPT and cancel. Check the first action after an interruption. Record wrong selections, corrections and time to recover. Any unintended hide, route addition or guidance change calls for further review. Repeat with representative gloves and motion before accepting the layout.
