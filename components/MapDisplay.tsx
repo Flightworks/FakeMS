@@ -66,7 +66,9 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onInspectPosition: (position: Position) => void;
   onWaypointAction: (id: string, action: WaypointAction) => void;
   onDirectTo?: (id: string, tactical?: boolean) => void;
-  onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide') => void;
+  onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => void;
+  hiddenTracks?: ReadonlySet<string>;
+  onUnhideTrack?: (id: string) => void;
   fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
   guidancePosition?: Position;
@@ -120,6 +122,48 @@ function consumeMenuClick(event: React.PointerEvent) {
 
 function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   useLayoutEffect(() => { hook?.(); }, []);
+  useEffect(() => {
+    const triggerByNumber = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+        || active instanceof HTMLSelectElement || (active instanceof HTMLElement && active.isContentEditable)) return;
+      const pies = Array.from(document.querySelectorAll<HTMLElement>('.sigma-pie-menu'))
+        .filter(pie => pie.querySelector('.sigma-pie-menu__choice'));
+      const dialog = pies[pies.length - 1];
+      if (!dialog) return;
+      const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button.sigma-pie-menu__choice'));
+      const openedIndexes = choices
+        .map((button, index) => button.getAttribute('aria-expanded') === 'true' ? index : -1)
+        .filter(index => index >= 0);
+      // Active ring = action items (never carrying aria-expanded) after the last opened sector.
+      const activeRing = openedIndexes.length > 0
+        ? choices.slice(openedIndexes[openedIndexes.length - 1] + 1)
+            .filter(button => !button.hasAttribute('aria-expanded'))
+        : choices;
+      const target = activeRing[Number(event.key) - 1];
+      if (!target) return;
+      event.preventDefault();
+      if (dialog.getAttribute('role') === 'dialog') {
+        // Keyboard pie: the SDK runs the action on a programmatic click.
+        target.click();
+        return;
+      }
+      // Pointer pie (mouse/touch): the SDK only listens to the pointer (clicks are
+      // filtered). Synthesize a press/release at the target button center; the host
+      // wrapper only closes when the point lands outside the sectors, which the
+      // target guarantees.
+      const rect = target.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const base = { bubbles: true, cancelable: true, pointerId: 31,
+        pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, button: 0 };
+      target.dispatchEvent(new PointerEvent('pointerdown', { ...base, buttons: 1 }));
+      target.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0 }));
+    };
+    window.addEventListener('keydown', triggerByNumber);
+    return () => window.removeEventListener('keydown', triggerByNumber);
+  }, []);
   // The SDK fans the sectors toward the upper left and puts the title above them.
   const viewport=document.querySelector("[data-placing]");
   const width=viewport?.clientWidth||innerWidth, height=viewport?.clientHeight||innerHeight;
@@ -215,7 +259,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
-  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, ...view
+  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, hiddenTracks, onUnhideTrack, ...view
 }) => {
   const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
@@ -307,6 +351,13 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
       },
     ];
+    // Recovery (L5): only on the open map, in last position, while contacts stay hidden (LIFO undo).
+    if (!subject && onUnhideTrack && hiddenTracks && hiddenTracks.size > 0) {
+      const lastHidden = [...hiddenTracks].pop();
+      if (lastHidden) {
+        viewOptions.push({ label: 'UNHIDE', icon: Eye, action: () => onUnhideTrack(lastHidden) });
+      }
+    }
     if (subject && !ownshipMenu && onDirectTo) {
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
       viewOptions.push({label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true)});
