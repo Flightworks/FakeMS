@@ -683,7 +683,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             onDirectTo={handleDirectTo}
             onContactAction={handleContactAction}
             hiddenTracks={hiddenTracks}
-            onUnhideTrack={(id) => handleContactAction(id, 'unhide')}
             fixes={route?.fixes} routeSegments={routeSegments}
             guidancePosition={frame && !frame.complete ? frame.leg.to.position : canMark ? destination : undefined}
             onZoom={level => { if (level !== zoomLevel) zoomTo(level); }}
