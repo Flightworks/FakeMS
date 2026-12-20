@@ -144,17 +144,20 @@ export function useRealAis() {
     const ws=wsRef.current;
     wsRef.current=null;
     ws?.close();
-    storeRef.current?.clear();
-    setTracks([]);
     setError(null);
     setIsConnecting(false);
     setIsConnected(false);
+    // Couper le lien arrête la réception mais conserve le magasin :
+    // les pistes déjà acquises restent affichées et expirent par TTL (~120 s,
+    // refresh() toutes les 1 s) au lieu de disparaître brutalement.
   }, []);
 
   /** Lit le texte d'un fichier `.nmea` local et ingère les positions qu'il contient. */
   const loadFile = useCallback(
     (text: string) => {
       disconnect();
+      // Un fichier remplace entièrement la flotte affichée : magasin vide d'abord.
+      storeRef.current?.clear();
       assemblerRef.current=new FragmentAssembler();
       const next=ingestNmeaText(text, storeRef.current!, Date.now(), assemblerRef.current, FILE_SOURCE);
       setTracks(next);

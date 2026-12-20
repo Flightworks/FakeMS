@@ -630,7 +630,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           toggleDeclutter: toggleDeclutter,
           ownshipShowDetails: prototypeSettings.ownshipShowDetails,
           ownshipNavMode,
-          toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
+          toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL),
+          selectEntity: inspectEntity,
         };
 
         const cmds = getCommands(data.query, context);
@@ -767,6 +768,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           openDocument={setOpenDoc}
           ownshipNavMode={ownshipNavMode}
           setOwnshipNavMode={setOwnshipNavMode}
+          onSelectEntity={inspectEntity}
         />
 
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
@@ -774,6 +776,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
             aisTrackCount={realAisTracks.length}
+            aisPaused={realAisTracks.some(track => track.metadata?.source === 'openwaters')
+              && !realAis.isConnected && !realAis.isConnecting}
             aisError={fileError || realAis.error || undefined}
             aisLive={realAis.isConnected}
             aisConnecting={realAis.isConnecting}
