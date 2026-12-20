@@ -13,6 +13,8 @@ import { createOwpGeographicLink } from '@flightworks/sigma-interop/owp-geograph
 import { bootstrapPeerSystemId as peerId, fakeMsSystemId as systemId } from './geographicIdentity';
 import type { DisplayWaypoint, LocalWaypoint } from './waypoints';
 import { initialWaypoints, readStoredWaypoints } from './waypoints';
+import { validateWaypointProposal } from './waypointProposals';
+import type { ProposalRejectionReason } from './waypointProposals';
 import { receivedSurfaceTrack, type SurfaceTrack } from './surfaceTracks';
 
 export const bootstrapMode = import.meta.env.MODE === 'bootstrap';
@@ -22,6 +24,11 @@ const legacyPublishedStorage = 'fakems.bootstrap.published-waypoints.v1';
 const displayStorage = 'fakems.bootstrap.waypoint-display.v2';
 const radiansPerDegree = Math.PI / 180;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type WaypointProposalAck = {
+  kind: 'ack'; requestId: string; sourceSystemId: string; targetSystemId: string;
+  id: string; accepted: boolean; reason?: ProposalRejectionReason | 'apply-failed';
+};
 
 function waypointMessage(point: LocalWaypoint, previous?: UciWaypointMessage): UciWaypointMessage {
   const prior = previous?.OpPoint;
@@ -120,10 +127,11 @@ function receivedObjects(frames: GeographicFrame[]) {
 }
 
 export function useBootstrapGeography(publish: boolean,
-  onRequest: (id: string, remove: boolean, update: Pick<LocalWaypoint, 'label' | 'position'>) => void) {
+  onRequest: (id: string, remove: boolean, update: Pick<LocalWaypoint, 'label' | 'position'>) => boolean) {
   const callback = useRef(onRequest);
   callback.current = onRequest;
   const exchange = useRef<GeographicExchange | null>(null);
+  const handledProposals = useRef(new Map<string, WaypointProposalAck>());
   const canTransmit = useRef(false);
   const [localWaypoints, showLocalWaypoints] = useState<LocalWaypoint[]>([]);
   const [frames, setFrames] = useState<GeographicFrame[]>([]);
@@ -188,12 +196,41 @@ export function useBootstrapGeography(publish: boolean,
     const proposals = publish && !cal && !receiveOnly
       ? new BroadcastChannel('sigma.demo.waypoint-proposals.v1') : null;
     if (proposals) proposals.onmessage = ({ data }) => {
-      const match = readOwnedWaypoints(current).find(({ OpPoint }) =>
-        OpPoint.MessageData.OpPointID.UUID === data?.id && OpPoint.MessageHeader.Timestamp === data?.version);
-      if (!match || typeof data.label !== 'string' || !/^[ -~]{1,40}$/.test(data.label) ||
-        !Number.isFinite(data.lat) || Math.abs(data.lat) > 90 || !Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return;
-      callback.current(localDisplay(match).id, data.remove === true,
-        { label: data.label, position: { lat: data.lat, lon: data.lon } });
+      const candidate = data && typeof data === 'object' ? data as Record<string, unknown> : undefined;
+      const requestId = candidate?.requestId;
+      const id = candidate?.id;
+      if (typeof requestId !== 'string' || !uuid.test(requestId) || typeof id !== 'string' || !uuid.test(id)) return;
+      const sendAcknowledgement = (ack: WaypointProposalAck) => {
+        proposals.postMessage(ack);
+        releaseToPeer('proposal', ack);
+      };
+      const previous = handledProposals.current.get(requestId);
+      if (previous) {
+        sendAcknowledgement(previous);
+        return;
+      }
+
+      const result = validateWaypointProposal(data, systemId, peerId, readOwnedWaypoints(current));
+      const ack: WaypointProposalAck = {
+        kind: 'ack', requestId, sourceSystemId: systemId, targetSystemId: peerId,
+        id, accepted: false,
+      };
+      if (result.ok === false) ack.reason = result.reason;
+      else {
+        try {
+          ack.accepted = callback.current(localDisplay(result.waypoint).id, result.proposal.remove,
+            { label: result.proposal.label, position: { lat: result.proposal.lat, lon: result.proposal.lon } });
+        } catch {
+          ack.accepted = false;
+        }
+        if (!ack.accepted) ack.reason = 'apply-failed';
+      }
+      if (handledProposals.current.size >= 128) {
+        const oldest = handledProposals.current.keys().next().value;
+        if (oldest) handledProposals.current.delete(oldest);
+      }
+      handledProposals.current.set(requestId, ack);
+      sendAcknowledgement(ack);
     };
     if (owp) {
       setCalStatus('connecting');
