@@ -197,8 +197,10 @@ export function useBootstrapGeography(publish: boolean,
       ? new BroadcastChannel('sigma.demo.waypoint-proposals.v1') : null;
     if (proposals) proposals.onmessage = ({ data }) => {
       const candidate = data && typeof data === 'object' ? data as Record<string, unknown> : undefined;
-      const requestId = candidate?.requestId;
-      const id = candidate?.id;
+      // Both directions share this channel. Never answer an ack, even on a cache hit.
+      if (candidate?.kind !== 'proposal') return;
+      const requestId = candidate.requestId;
+      const id = candidate.id;
       if (typeof requestId !== 'string' || !uuid.test(requestId) || typeof id !== 'string' || !uuid.test(id)) return;
       const sendAcknowledgement = (ack: WaypointProposalAck) => {
         proposals.postMessage(ack);
