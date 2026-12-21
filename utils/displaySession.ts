@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 
 export const devPairing = ['sigma-dev.flightworks.fr','localhost','127.0.0.1'].includes(location.hostname);
-export function releaseToPeer(topic:'identity'|'geo'|'status'|'display'|'plots',payload:unknown) {
+export function releaseToPeer(topic:'identity'|'geo'|'status'|'display'|'plots'|'proposal',payload:unknown) {
   window.dispatchEvent(new CustomEvent('sigma-pair-send',{detail:[topic,payload]}));
 }
 

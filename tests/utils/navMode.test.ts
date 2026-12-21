@@ -120,6 +120,7 @@ describe('mode commands and the exercise bus', () => {
   const context = (mode: NavMode, toggleNavMode: () => void): CommandContext => ({
     entities: [ownship], ownship, systems: systems(), setMapMode: vi.fn(), toggleSystem: vi.fn(),
     panTo: vi.fn(), history: [], openDocument: vi.fn(), ownshipNavMode: mode, toggleNavMode,
+    selectEntity: vi.fn(),
   });
 
   it('requests a mode change only when the scratchpad command names the other mode', () => {

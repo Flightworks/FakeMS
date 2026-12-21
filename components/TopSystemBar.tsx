@@ -29,6 +29,8 @@ interface TopSystemBarProps {
   onExitFocus?: () => void;
   aisLive?: boolean;
   aisConnecting?: boolean;
+  /** Positions Open Waters conservées après une coupure volontaire du flux. */
+  aisPaused?: boolean;
   aisTrackCount?: number;
   aisError?: string;
 }
@@ -236,10 +238,10 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
   mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
-  aisLive, aisConnecting, aisTrackCount = 0, aisError }: TopSystemBarProps) {
+  aisLive, aisConnecting, aisPaused, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   const aisStatus = aisError ? 'FAIL' : aisConnecting ? '…' : aisLive ? `LIVE ${aisTrackCount}`
-    : aisTrackCount ? `NMEA ${aisTrackCount}` : 'ON';
+    : aisPaused ? `PAUSED ${aisTrackCount}` : aisTrackCount ? `NMEA ${aisTrackCount}` : 'ON';
   return <div className="system-bar">
     <KeyGroup direction="row" aria-label="Permanent Widgets" className="permanent-widgets">
       <ClockWidget />

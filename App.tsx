@@ -190,13 +190,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     real ? 'fakems.gps.local-waypoints.v1' : undefined, !real && !seed, !shared);
   const peer = useBootstrapGeography(!real, (id, remove, update) => {
     const point = localWaypoints.find(p => p.id === id);
-    if (!point) return;
-    const change = remove ? 'Delete ' + point.label : 'Update ' + point.label + ' to ' + update.label +
-      ' (' + update.position.lat.toFixed(5) + ', ' + update.position.lon.toFixed(5) + ')';
-    if (!window.confirm('Sensor request · ' + change + '?')) return;
+    if (!point) return false;
     if (!remove) return updateWaypoint(id, update);
-    if (!setLocalWaypoints(prev => prev.filter(p => p.id !== id))) return;
+    if (!setLocalWaypoints(prev => prev.filter(p => p.id !== id))) return false;
     saveRoutes(removeWaypointFromRoutes(routes, id));
+    return true;
   });
   const localWaypoints = shared ? peer.localWaypoints : privatePoints;
   const setSharedPoints = peer.setLocalWaypoints;
@@ -652,7 +650,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           toggleDeclutter: toggleDeclutter,
           ownshipShowDetails: prototypeSettings.ownshipShowDetails,
           ownshipNavMode,
-          toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
+          toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL),
+          selectEntity: inspectEntity,
         };
 
         const cmds = getCommands(data.query, context);
@@ -791,6 +790,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           openDocument={setOpenDoc}
           ownshipNavMode={ownshipNavMode}
           setOwnshipNavMode={setOwnshipNavMode}
+          onSelectEntity={inspectEntity}
         />
 
         <div style={{ transform: `scale(${prototypeSettings.uiScale})`, transformOrigin: 'top center' }} className="absolute top-0 left-0 right-0 pointer-events-none">
@@ -799,6 +799,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             onZone={airplan.open ? ()=>{setNavOpen(false); setInspection(null); airplan.open?.();} : undefined}
             onSensors={bootstrapMode ? () => openSensors(false) : undefined}
             aisTrackCount={realAisTracks.length}
+            aisPaused={realAisTracks.some(track => track.metadata?.source === 'openwaters')
+              && !realAis.isConnected && !realAis.isConnecting}
             aisError={fileError || realAis.error || undefined}
             aisLive={realAis.isConnected}
             aisConnecting={realAis.isConnecting}

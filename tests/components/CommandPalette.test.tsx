@@ -58,6 +58,7 @@ describe('CommandPalette Component', () => {
     ownshipNavMode: NavMode.REAL,
     toggleNavMode: vi.fn(),
     setOwnshipNavMode: vi.fn(),
+    onSelectEntity: vi.fn(),
   };
 
   it('renders input field when open', () => {
@@ -76,8 +77,18 @@ describe('CommandPalette Component', () => {
   it('calls onClose when Escape is pressed', () => {
     render(<CommandPalette {...mockProps} />);
     const input = screen.getByPlaceholderText("Type a command (e.g., 'DCT', 'TK2 180 5')...");
-
     fireEvent.keyDown(input, { key: 'Escape' });
+    expect(mockProps.onClose).toHaveBeenCalled();
+  });
+
+  it('selects an entity when “Select Track” is chosen and closes the palette', () => {
+    const selectEntity = vi.fn();
+    render(<CommandPalette {...mockProps} onSelectEntity={selectEntity} />);
+    const input = screen.getByPlaceholderText("Type a command (e.g., 'DCT', 'TK2 180 5')...");
+    fireEvent.change(input, { target: { value: 'target' } });
+    const option = screen.getByRole('option', { name: 'TARGET1 Select Track' });
+    fireEvent.click(option);
+    expect(selectEntity).toHaveBeenCalledWith('target1');
     expect(mockProps.onClose).toHaveBeenCalled();
   });
 });

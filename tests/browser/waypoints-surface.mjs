@@ -695,6 +695,35 @@ test('AIS starts empty, keeps one status key and never falls back to fixtures on
   await expect(synthetic).toHaveCount(0);
 });
 
+test('cutting the live AIS feed keeps acquired tracks until TTL expiry', async t => {
+  const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim' });
+  const button = name => page.getByRole('button', { name });
+  const vessels = page.locator('[data-entity-id^="ais-"]');
+  const key = button(/^AIS\b/);
+  await key.click();
+  await expect(key).toHaveAccessibleName('AIS ON');
+  const { readFile } = await import('node:fs/promises');
+  const sample = await readFile('public/samples/ais-demo.nmea', 'utf8');
+  let stream;
+  await page.routeWebSocket('wss://ais.openwaters.io/v1/stream', socket => {
+    stream = socket;
+    socket.onMessage(() => socket.send(JSON.stringify({ nmea: sample.trim().split(/\r?\n/) })));
+  });
+  await button(/NAV SIM/).click();
+  await button(/Live AIS · Open Waters/).click();
+  await expect(key).toHaveAccessibleName('AIS LIVE 5');
+  await expect(vessels).toHaveCount(5);
+  // Couper le lien live : la réception s'arrête, les pistes déjà acquises
+  // restent affichées et expirent par TTL (~120 s) au lieu de disparaître.
+  await button(/Stop live AIS/).click();
+  await expect(key).toHaveAccessibleName('AIS PAUSED 5');
+  await expect(vessels).toHaveCount(5);
+  // Rallumer le lien : la réception reprend, les pistes sont toujours là.
+  await button(/Live AIS · Open Waters · Toulon/).click();
+  await expect(vessels).toHaveCount(5);
+  await stream.close();
+});
+
 test('explicit NMEA import replaces the opt-in display fixtures', async t => {
   const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim&tracks=fixtures' });
   const key = page.getByRole('button', { name: /^AIS\b/ });
