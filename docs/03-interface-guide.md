@@ -24,11 +24,11 @@ The blue dot is the device fix. The circle shows reported horizontal accuracy. T
 
 ## Pie Menu
 
-Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
+Tap or hold ownship to open the Pie Menu. Select **VIEW → DET** to toggle the detail line. In the paired build, select **WPT → AZ/DIST** to open the Sensors point editor. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
 
 Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
-On local and received contacts, **TRACK → FOCUS** is always second and **TRACK → HIDE** third. The first action opens classification for local tracks or details for received tracks. Holding ownship gives **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
+On local and received contacts, **TRACK → FOCUS** is always second and **TRACK → HIDE** third. The first action opens classification for local tracks or details for received tracks. The ownship menu offers **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
 
 ### Static waypoints
 
