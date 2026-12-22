@@ -246,11 +246,9 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const pair = useDisplaySession();
   const [mirror, setMirror] = useState(false);
   const [sensorsOpen, setSensorsOpen] = useState(false);
-  const [ownActions,setOwnActions] = useState(false);
   const [sensorUrl,setSensorUrl] = useState('/sensors/');
   const sensorFrame = useRef<HTMLIFrameElement>(null);
   function openSensors(fromOwnship: boolean) {
-    setOwnActions(false);
     setNavOpen(false);
     setMissionOpen(false);
     setRoutesOpen(false);
@@ -561,7 +559,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   }
 
   function toggleWidget(widget: 'nav' | 'mission') {
-    setOwnActions(false);
     setInspection(null);
     setSidebarOpen(false);
     setRoutesOpen(false);
@@ -688,11 +685,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             ownship={ownship} origin={origin} entities={frame ? displayEntities.filter(isSurfaceTrack) : displayEntities} systems={systems} mapMode={mapMode} zoomLevel={zoomLevel}
             waypoints={frame ? waypoints.filter(point => routeLabels.has(point.id) || point.provenance === 'received') : waypoints}
             real={real} streets={streets} gpsFix={real ? gps.fix : undefined} fresh={gps.live} trail={trail} onMapStatus={setMapStatus}
-            onHook={id => { setOwnActions(false); setHookId(id); if(id) setInspection(null); }}
-            onOwnshipTap={()=>{
-              toggleDeclutter();
-              if (bootstrapMode && !frame) setOwnActions(current=>!current);
-            }}
+            onHook={id => { setHookId(id); if(id) setInspection(null); }}
+            onOwnshipPoint={bootstrapMode && !frame ? () => openSensors(true) : undefined}
             centerMenuOpen={centerMenuOpen}
             onCloseCenterMenu={() => setCenterMenuOpen(false)}
             rehearsal={frame}
@@ -841,10 +835,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
 
       </>}
 
-      {ownActions && !navOpen && !frame && !inspection && <div role="group" aria-label="Ownship actions" className="own-short">
-        <SigmaButton onClick={()=>openSensors(true)}>Point AZ/DIST</SigmaButton>
-        <SigmaButton aria-label="Dismiss ownship actions" onClick={()=>setOwnActions(false)}>×</SigmaButton>
-      </div>}
       {origin && scale && <div className="map-scale" style={{ width: scale / metersPerPixel }}>
         {scale >= 1000 ? (scale / 1000) + ' km' : scale + ' m'}
       </div>}

@@ -62,7 +62,7 @@ On touch hardware verify slow pinches, deliberate holds, both orders of finger r
 
 ## Paired display and offline review
 
-In the paired build, load both applications online before disconnecting. Check NAV for PWA readiness. **NAV → Open Sensors** places the peer beside or below the map. This keeps both views in the same browser context when iPadOS isolates Home Screen applications. Share GPS and marks explicitly in REAL. Turning off sharing or leaving REAL disables the mirror. Opening a pane alone does not grant consent. A short ownship tap keeps the existing detail toggle and exposes **Point AZ/DIST**. A hold still opens the radial menu.
+In the paired build, load both applications online before disconnecting. Check NAV for PWA readiness. **NAV → Open Sensors** places the peer beside or below the map. This keeps both views in the same browser context when iPadOS isolates Home Screen applications. Share GPS and marks explicitly in REAL. Turning off sharing or leaving REAL disables the mirror. Opening a pane alone does not grant consent. Tap or hold ownship to open INFO, WPT and VIEW. Choose WPT → AZ/DIST for the Sensors editor or VIEW → DET to toggle details.
 
 Install each application from its directory URL with Safari’s Add to Home Screen. Close previous windows after updating. Check the installed copies online once, then reopen with Wi-Fi and cellular disabled. The bundled overview is available offline. Online street tiles need a connection. Deleting website data can erase local work.
 

@@ -777,6 +777,10 @@ test('ownship hold preserves the three map sectors and the waypoint action', asy
   await page.getByRole('group', { name: 'Stabilized map' }).press('Shift+F10');
   const reference = await sectorOffsets(menu);
   await page.keyboard.press('Escape');
+  await page.touchscreen.tap(512, 384);
+  await expect(menu.getByText('WPT', { exact: true })).toBeVisible();
+  assert.deepEqual(await sectorOffsets(menu), reference);
+  await page.keyboard.press("Escape");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 512, y: 384 }] });
   await expect(menu).toBeVisible();

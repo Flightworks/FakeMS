@@ -49,7 +49,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   entities: Entity[];
   waypoints: readonly DisplayWaypoint[];
   onHook?: (id: string | null) => void;
-  onOwnshipTap?: () => void;
+  onOwnshipPoint?: () => void;
   real?: boolean;
   streets?: boolean;
   fresh?: boolean;
@@ -237,12 +237,11 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 export const MapDisplay: React.FC<MapDisplayProps> = ({
   zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
-  onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
+  onHook, onOwnshipPoint, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, lastHiddenId, ...view
 }) => {
-  const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef(entities);
@@ -269,11 +268,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    if (id === ownship.id) {
-      ownshipTapped.current = true;
-      onOwnshipTap?.();
-      return;
-    }
+    // The SDK opens the same radial menu for a tap and a hold.
+    if (id === ownship.id) return;
     onHook?.(id);
   };
 
@@ -307,6 +303,9 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         ? [{ label: 'WAIT GPS', icon: MapPin }]
         : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
 
+    if (ownshipMenu && onOwnshipPoint) {
+      waypointOptions.push({ label: 'AZ/DIST', icon: ArrowLeftRight, action: onOwnshipPoint });
+    }
     if (onAddStop && !ownshipMenu) {
       waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
         action: () => onAddStop(position, subject?.id) });
@@ -329,11 +328,13 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
       },
-      {
+    ];
+    if (!subject || ownshipMenu) {
+      viewOptions.push({
         label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
-      },
-    ];
+      });
+    }
     // Keep five sectors even when there is nothing to restore. Adding a sector
     // on demand rotates DET by 21 degrees and puts UNHIDE under the original tap.
     if (!subject && onContactAction) {
@@ -379,7 +380,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
-    if (onPlaceWaypoint || (context.entityId === ownship.id && ownshipTapped.current)) return <DismissMenu close={close} />;
+    if (onPlaceWaypoint) return <DismissMenu close={close} />;
     const props = { x: context.x, y: context.y, onClose: close,
       glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
     if (context.type === 'MAP') {
@@ -429,7 +430,6 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   return (
     <div ref={viewportRef} data-placing={!!onPlaceWaypoint} className="absolute inset-0" onPointerDownCapture={event => {
-      ownshipTapped.current = false;
       releasePoint.current = null;
       multiTouch.current = !event.isPrimary;
     }} onPointerDown={event => {

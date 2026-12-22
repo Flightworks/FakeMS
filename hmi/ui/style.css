@@ -109,7 +109,6 @@
 .sensor-pane .tcp-close {margin-right:8px;flex-shrink:0}
 .sensor-pane iframe {width:100%;flex:1;min-height:0;border:0;background:var(--sigma-background)}
 
-.own-short {position:absolute;z-index:45;bottom:75px;left:50%;transform:translateX(-50%);display:flex;gap:4px;white-space:nowrap}
 .sensor-pane > .sigma-button {flex-shrink:0;margin:0 6px 6px}
 .workspace .tcp.sensor-pane .sigma-panel__heading {color:var(--sigma-text);flex-shrink:0}
 .sensor-pane iframe {display:block;min-width:0}
