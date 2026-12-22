@@ -55,16 +55,21 @@ self.addEventListener('fetch', event => {
     && (url.pathname === scope.pathname || url.pathname === index.pathname);
   if (app) {
     event.respondWith((async () => {
-      // Prefer the current authenticated online document, never a stale shell.
-      // Return HTTP errors (including 401/403) rather than hiding them with an old page.
+      let response;
       try {
-        const preload = await event.preloadResponse;
-        return navigationResponse(preload ?? await fetch(request));
+        response = (await event.preloadResponse) ?? await fetch(request);
       } catch (error) {
         const offline = await cached(scope.href);
         if (offline) return navigationResponse(offline);
         throw error;
       }
+      // Only the protected Pages handler opts into a browser-level challenge.
+      // A denied retry must stop here, never bounce back to login or cache.
+      if (response.status === 401 && response.headers.get('X-Sigma-Recovery') === '1'
+          && !url.search.startsWith('?__sigma_retry=1&') && url.search !== '?__sigma_retry=1') {
+        return Response.redirect(scope.origin + '/_login-fakems' + url.search, 302);
+      }
+      return navigationResponse(response);
     })());
   } else if (url.href !== scope.href && shellAssets.has(url.href)) {
     event.respondWith((async () => (await cached(url.href)) ?? fetch(request))());

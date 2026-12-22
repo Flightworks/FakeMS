@@ -43,7 +43,7 @@ This codebase supports working on multiple branches simultaneously via **Git Wor
 
 ### 🏗️ Build & CI/CD Awareness
 *   **Dependency Management**: Always run `npm install` after a merge/pull. The project relies on `framer-motion` and `mathjs`, which can cause CI/CD failures if the lockfile or environment is out of sync.
-*   **Deployment**: Merges to `main` trigger a GitHub Pages build. Bump the version in `package.json` to force a re-deploy if CI fails due to environmental issues.
+*   **Deployment**: GitHub Pages is temporarily disabled by owner decision. Use the central SIGMA Cloudflare workflow for Dev. Do not re-enable Pages or bump versions to trigger a publication.
 
 ### 🛡️ Code Consistency Rules
 *   **Pointer Events**: Never use `mousedown/mouseup` alone. Use `PointerEvent` to ensure cross-platform compatibility (Touch + Mouse).
