@@ -188,13 +188,11 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     real ? 'fakems.gps.local-waypoints.v1' : undefined, !real && !seed, !shared);
   const peer = useBootstrapGeography(!real, (id, remove, update) => {
     const point = localWaypoints.find(p => p.id === id);
-    if (!point) return;
-    const change = remove ? 'Delete ' + point.label : 'Update ' + point.label + ' to ' + update.label +
-      ' (' + update.position.lat.toFixed(5) + ', ' + update.position.lon.toFixed(5) + ')';
-    if (!window.confirm('Sensor request · ' + change + '?')) return;
+    if (!point) return false;
     if (!remove) return updateWaypoint(id, update);
-    if (!setLocalWaypoints(prev => prev.filter(p => p.id !== id))) return;
+    if (!setLocalWaypoints(prev => prev.filter(p => p.id !== id))) return false;
     saveRoutes(removeWaypointFromRoutes(routes, id));
+    return true;
   });
   const localWaypoints = shared ? peer.localWaypoints : privatePoints;
   const setSharedPoints = peer.setLocalWaypoints;
