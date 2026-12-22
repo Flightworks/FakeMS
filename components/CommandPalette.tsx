@@ -22,6 +22,8 @@ interface CommandPaletteProps {
   openDocument: (filename: string) => void;
   ownshipNavMode: NavMode;
   setOwnshipNavMode: (mode: NavMode) => void;
+  /** Sélectionne l'entité pointée par l'item « Select Track » de la palette. */
+  onSelectEntity: (id: string) => void;
 }
 
 export const CommandPalette: FC<CommandPaletteProps> = ({
@@ -40,7 +42,8 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
   ownshipShowDetails,
   openDocument,
   ownshipNavMode,
-  setOwnshipNavMode
+  setOwnshipNavMode,
+  onSelectEntity,
 }) => {
   const suggest = useCallback((query: string, history: ScratchpadHistoryEntry[]) => {
     const context: CommandContext = {
@@ -57,10 +60,11 @@ export const CommandPalette: FC<CommandPaletteProps> = ({
       toggleDeclutter,
       ownshipShowDetails,
       ownshipNavMode,
+      selectEntity: onSelectEntity,
       toggleNavMode: () => setOwnshipNavMode(ownshipNavMode === NavMode.REAL ? NavMode.SIM : NavMode.REAL)
     };
     return getCommands(query, context);
-  }, [entities, ownship, systems, mapMode, createWaypoint, toggleDeclutter, ownshipShowDetails, openRoutes, directTo, ownshipNavMode, onPan, setMapMode, toggleSystem, openDocument, setOwnshipNavMode]);
+  }, [entities, ownship, systems, mapMode, createWaypoint, toggleDeclutter, ownshipShowDetails, openRoutes, directTo, ownshipNavMode, onPan, setMapMode, toggleSystem, openDocument, setOwnshipNavMode, onSelectEntity]);
 
   return (
     <ScratchpadPalette

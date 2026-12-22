@@ -179,6 +179,30 @@ describe('useRealAis hook', () => {
     expect((screen.getByTestId('conn') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('garde les pistes après coupure puis les expire après le TTL', () => {
+    vi.useFakeTimers();
+    try {
+      render(<HookCmp />);
+      fireEvent.click(screen.getByTestId('conn'));
+      const ws = FakeWebSocket.instances[0];
+      act(() => ws.open());
+      act(() => ws.simulate(JSON.stringify({
+        type: 'event', msg_type: 'PositionReport', mmsi: 228123456, lat: 43.11, lon: 5.93,
+        sog: 12.2, cog: 45.2, heading: 118,
+        nmea: ['!AIVDM,1,1,,B,15M67FC000G?ufbE`FepT@3n00Sa,0*5C'],
+      })));
+      expect(screen.getByTestId('tracks').textContent).toBe('1');
+      fireEvent.click(screen.getByTestId('disc'));
+      expect(ws.close).toHaveBeenCalled();
+      // La socket est fermée mais la piste reste visible jusqu'à son TTL.
+      expect(screen.getByTestId('tracks').textContent).toBe('1');
+      act(() => vi.advanceTimersByTime(120_000));
+      expect(screen.getByTestId('tracks').textContent).toBe('0');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('peut se reconnecter après une fermeture (la fermeture d’une ancienne socket n’est pas celle de la nouvelle)', () => {
     render(<HookCmp />);
     fireEvent.click(screen.getByTestId('conn'));

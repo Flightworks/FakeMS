@@ -39,7 +39,8 @@ describe('CommandRegistry', () => {
     history: [],
     openDocument: vi.fn(),
     ownshipNavMode: NavMode.REAL,
-    toggleNavMode: vi.fn()
+    toggleNavMode: vi.fn(),
+    selectEntity: vi.fn(),
   };
 
   describe('getCommands', () => {
@@ -116,6 +117,18 @@ describe('CommandRegistry', () => {
       getCommands('DCT BRAVO', context)[0].action();
       expect(directTo).toHaveBeenCalledWith('wp-1');
       expect(getCommands('ETA BRAVO', context)[0].subLabel).toContain('0.0 NM');
+    });
+
+    it('selects an entity via selectEntity instead of autocomplete', () => {
+      const selectEntity = vi.fn();
+      const commands = getCommands('target', { ...mockContext, selectEntity });
+      const targetCmd = commands.find(c => c.id === 'sel-target1');
+      expect(targetCmd).toBeDefined();
+      expect(targetCmd?.label).toBe('TARGET1');
+      // Plus d'autocomplétion : le clic exécute l'action et le SDK ferme la palette.
+      expect(targetCmd?.autocompleteValue).toBeUndefined();
+      targetCmd?.action();
+      expect(selectEntity).toHaveBeenCalledWith('target1');
     });
 
     it('should create save text fallback for unmatched queries', () => {

@@ -35,6 +35,8 @@ export interface CommandContext {
     ownshipShowDetails?: boolean;
     ownshipNavMode: NavMode;
     toggleNavMode: () => void;
+    /** Sélectionne une entité depuis la palette (clic « Select Track » ou Entrée). */
+    selectEntity: (id: string) => void;
 }
 
 export interface CommandOption {
@@ -414,16 +416,16 @@ export const getCommands = (query: string, context: CommandContext): CommandOpti
             ...fileCommands,
             ...systemCommands.map(c => ({ ...c, type: 'command' })),
             ...entities.flatMap(e => [
-                // 1. Selector Item (for Autocomplete)
+                // 1. Selector Item — clic/Entrée sélectionne l'entité (ferme la palette)
                 {
                     id: `sel-${e.id}`,
                     label: e.label,
                     subLabel: 'Select Track',
                     icon: Crosshair,
-                    action: () => { /* Select/Focus logic handled by autocomplete */ },
+                    action: () => context.selectEntity(e.id),
                     keywords: [e.label, e.type, 'track'],
                     type: 'entity',
-                    autocompleteValue: e.label + ' '
+                    // Pas d'autocompleteValue : le clic exécute l'action et le SDK ferme la palette.
                 },
                 // 2. Direct To Item (for Execution)
                 {
