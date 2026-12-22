@@ -49,7 +49,7 @@ async function screenshotDigest(locator) {
   return createHash('sha256').update(image).digest('hex');
 }
 
-async function desktopJourney(browser, url) {
+async function desktopJourney(browser, url, legacy = false) {
   const { page, context } = await openPage(browser, url, { width: 1280, height: 800 });
   try {
     const compass = page.locator('[title^="Active:"]');
@@ -80,8 +80,11 @@ async function desktopJourney(browser, url) {
     await expect(radial).toBeVisible();
     const radialTitle = await presentation(radial);
     await page.keyboard.press('Escape');
-    await expect(radial).toBeVisible();
-    await page.mouse.click(1060, 165);
+    // The pre-SDK menu required a click outside. The current menu supports Escape.
+    if (legacy) {
+      await expect(radial).toBeVisible();
+      await page.mouse.click(1060, 165);
+    }
     await expect(radial).toBeHidden();
 
     const input = page.getByPlaceholder(/^Type a command/);
@@ -211,7 +214,7 @@ test('FakeMS SDK integration preserves desktop and touch interactions and presen
   try {
     const port = server.httpServer.address().port;
     const candidateUrl = 'http://127.0.0.1:' + port + '/FakeMS/?nav=sim';
-    const desktopBaseline = await desktopJourney(browser, baselineUrl);
+    const desktopBaseline = await desktopJourney(browser, baselineUrl, true);
     const desktopAdoption = await desktopJourney(browser, candidateUrl);
     assert.deepEqual(desktopAdoption, desktopBaseline);
     const touchBaseline = await touchJourney(browser, baselineUrl, true);
