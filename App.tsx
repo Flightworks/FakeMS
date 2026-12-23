@@ -799,24 +799,26 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             aisLive={realAis.isConnected}
             aisConnecting={realAis.isConnecting}
             aisControls={<>
-              <SigmaButton onClick={() => {
-                if (realAis.isConnected || realAis.isConnecting) {
-                  realAis.disconnect();
-                  aisDisplay.setShared(false);
-                  return;
-                }
-                setFileError('');
-                setSystems(prev => ({ ...prev, ais: true }));
-                realAis.connect();
-              }}>{realAis.isConnected || realAis.isConnecting ? 'Stop live AIS' : 'Live AIS · Open Waters · Toulon'}</SigmaButton>
-              {!realAis.isConnected && !realAis.isConnecting &&
-                <SigmaButton onClick={() => aisFileInputRef.current?.click()}>Import NMEA</SigmaButton>}
-              {bootstrapMode && <SigmaButton aria-pressed={aisDisplay.shared} onClick={()=>aisDisplay.setShared(!aisDisplay.shared)}>
-                Share AIS locally · {aisDisplay.shared?'On':'Off'}
-              </SigmaButton>}
+              <div className="nav-keys">
+                <SigmaButton onClick={() => {
+                  if (realAis.isConnected || realAis.isConnecting) {
+                    realAis.disconnect();
+                    aisDisplay.setShared(false);
+                    return;
+                  }
+                  setFileError('');
+                  setSystems(prev => ({ ...prev, ais: true }));
+                  realAis.connect();
+                }}>{realAis.isConnected || realAis.isConnecting ? 'Stop live AIS' : 'Live AIS · Open Waters · Toulon'}</SigmaButton>
+                {!realAis.isConnected && !realAis.isConnecting &&
+                  <SigmaButton onClick={() => aisFileInputRef.current?.click()}>Import NMEA</SigmaButton>}
+                {bootstrapMode && <SigmaButton aria-pressed={aisDisplay.shared} onClick={()=>aisDisplay.setShared(!aisDisplay.shared)}>
+                  Share AIS locally · {aisDisplay.shared?'On':'Off'}
+                </SigmaButton>}
+              </div>
               <p role="status">{fileError || realAis.error || (realAis.isConnecting ? 'Connecting…' : realAis.isConnected ? 'Live'
                 : realAisTracks.length ? 'NMEA file' : 'No external positions')}
-                {aisDisplay.shared && ' · Same browser only'}</p>
+                {aisDisplay.shared && ' · Local only'}</p>
             </>}
             mirror={mirror} onMirror={bootstrapMode && typeof BroadcastChannel !== 'undefined' ? () => setMirror(!mirror) : undefined}
             gps={gps} navOpen={navOpen} onNav={() => toggleWidget('nav')}

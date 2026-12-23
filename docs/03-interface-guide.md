@@ -40,6 +40,10 @@ On local points, **WPT → EDIT** changes the name and decimal-degree coordinate
 
 ## Simulation
 
+Open **NAV → SIM**. Set heading, speed and turn rate together. The three shortcuts change the draft heading by −90°, +90° or +180°. **Apply All** commits the targets and ends continuous turning. **Cancel** clears uncommitted edits. Left and right turn immediately at the applied rate. **Hold HDG** ends the turn at the current heading. It does not apply pending edits or cancel route guidance.
+
+**Diagram** opens the French system schematic, also available offline. Zoom in to pan across it on a small screen. Close the diagram to return to the draft. FakeMS sends the simulated aircraft state to Sigma-Sensors. Flight controls stay in FakeMS. A paired Dev link uses Cloudflare. GPS and marks need separate consent in REAL. External AIS sharing stays local.
+
 Hold a map location and release over **WPT → ADD TO ROUTE**. This creates a local point and appends it to the selected route. With no route selected it starts a new one. On an existing local point, **WPT → ADD TO ROUTE** reuses its identity. The keyboard alternative is Shift+F10 at map center, then Tab and Enter. Escape cancels this keyboard menu. Received points remain read-only.
 
 Open **ROUTES** from the Quick Access Keys to review. A valid plan has at least two resolved stops with movement between each pair. A return to a previous stop is valid. The map shows the first visit number for repeated stops. The editor shows every visit. **Use sample route** is available with **None** selected. It creates the three synthetic WEST, NORTH and EAST waypoints once and reuses local edits.

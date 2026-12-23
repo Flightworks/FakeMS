@@ -382,10 +382,11 @@ test('the simulation toolbox keeps Apply All inside a short viewport', async t =
   const panelBox = await panel.boundingBox();
   assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 700, 'the toolbox must stay inside the viewport');
   const apply = panel.getByRole('button', { name: 'Apply All' });
-  await apply.scrollIntoViewIfNeeded();
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  assert.equal(await panel.locator('.tool-content').evaluate(el => el.scrollTop), 0);
   const applyBox = await apply.boundingBox();
-  assert.ok(applyBox.y >= panelBox.y && applyBox.y + applyBox.height <= panelBox.y + panelBox.height, 'Apply All must scroll into the toolbox');
-  assert.ok(applyBox.y >= 0 && applyBox.y + applyBox.height <= 700, 'Apply All must be reachable by scrolling');
+  assert.ok(applyBox.y >= panelBox.y && applyBox.y + applyBox.height <= panelBox.y + panelBox.height, 'Apply All must fit inside the toolbox');
+  assert.ok(applyBox.y >= 0 && applyBox.y + applyBox.height <= 700, 'Apply All must be visible immediately');
 });
 
 test('a denser synthetic set hides overlapping amplifiers and keeps the selected contact readable', async t => {
