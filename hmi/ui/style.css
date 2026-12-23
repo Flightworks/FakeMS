@@ -74,13 +74,6 @@
 .nav-ais p{grid-column:2;grid-row:1;text-align:right}
 .nav-ais .nav-keys{grid-column:1/-1;align-items:stretch}
 .nav-ais button{flex:1 1 0}
-.sensor-diagram{margin:auto;padding:0;width:min(96vw,1600px);max-width:none;max-height:96dvh;background:var(--sigma-surface);color:var(--sigma-text);border:var(--hmi-line)}
-.sensor-diagram::backdrop{background:#06131ee6}
-.sensor-diagram .actions{padding:6px;justify-content:flex-end}
-.sensor-diagram .actions button{flex:none;padding:6px 14px}
-.diagram-view{overflow:auto;max-height:calc(96dvh - 60px);touch-action:pan-x pan-y;overscroll-behavior:contain;background:white}
-.diagram-view img{width:100%;height:auto;max-height:calc(96dvh - 60px);object-fit:contain}
-.diagram-view img[data-zoomed=true]{width:max(1600px,150%);max-width:none;max-height:none}
 .segments button,.actions button{flex:1}
 .adjust input {min-height:44px;min-width:0;flex:1;accent-color:var(--sigma-accent)}
 .readout,.edit-field{min-width:0}

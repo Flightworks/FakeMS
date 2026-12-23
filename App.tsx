@@ -248,13 +248,15 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [sensorsOpen, setSensorsOpen] = useState(false);
   const [sensorUrl,setSensorUrl] = useState('/sensors/');
   const sensorFrame = useRef<HTMLIFrameElement>(null);
-  function openSensors(fromOwnship: boolean) {
+  function openSensors(fromOwnship: boolean, interop=false) {
     setNavOpen(false);
     setMissionOpen(false);
     setRoutesOpen(false);
     if (!sensorsOpen) {
-      setSensorUrl(fromOwnship ? '/sensors/?from=ownship' : '/sensors/');
+      setSensorUrl(interop ? '/sensors/?view=interop' : fromOwnship ? '/sensors/?from=ownship' : '/sensors/');
       setSensorsOpen(true);
+    } else if (interop) {
+      sensorFrame.current?.contentWindow?.postMessage('sigma:interop',location.origin);
     } else if (fromOwnship) {
       sensorFrame.current?.contentWindow?.postMessage('sigma:point-from-ownship',location.origin);
     }
@@ -791,7 +793,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           <TopSystemBar layers={systems} toggleLayer={toggleSystem}
             pair={bootstrapMode && devPairing ? {...pair,toggle:()=>{setMirror(false);pair.toggle();}} : undefined}
             onZone={airplan.open ? ()=>{setNavOpen(false); setInspection(null); airplan.open?.();} : undefined}
-            onSensors={bootstrapMode ? () => openSensors(false) : undefined}
+            onSensors={bootstrapMode ? interop => openSensors(false,interop) : undefined}
             aisTrackCount={realAisTracks.length}
             aisPaused={realAisTracks.some(track => track.metadata?.source === 'openwaters')
               && !realAis.isConnected && !realAis.isConnecting}

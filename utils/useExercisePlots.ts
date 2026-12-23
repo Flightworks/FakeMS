@@ -1,8 +1,11 @@
 import { identityTopic, validIdentity } from './useIdentification';
 import { releaseToPeer } from './displaySession';
 import { useEffect, useRef, useState } from 'react';
-import { createPlotEvent, PLOT_TOPIC, type Plot } from '@flightworks/sigma-contracts';
-import { createBroadcastPlotBus } from '@flightworks/sigma-interop';
+import { type Plot } from '@flightworks/sigma-contracts';
+import { createExerciseBus, createExercisePublisher } from '@flightworks/sigma-interop/exercise';
+import type { ExerciseSample } from '@flightworks/sigma-contracts/exercise';
+import { fakeMsSystemId, bootstrapPeerSystemId } from './geographicIdentity';
+import { scenarioTrackPresentation } from './scenarioTracks';
 import { EntityType, type Entity, type SystemStatus } from '../types';
 import type { SurfaceClassification, SurfaceTrack } from './surfaceTracks';
 
@@ -28,8 +31,7 @@ function sensorTrack(plot: Plot): SurfaceTrack | undefined {
   };
 }
 
-// A short lease on the SDK plot bus represents active exercise producers.
-// Persistent point and sample-track lifecycles stay on the geographic service.
+// Live exercise entities expire independently of durable geographic objects.
 export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entity, objects: Entity[], systems: SystemStatus,
   onLocate: (id: string) => void) {
   const locate = useRef(onLocate);
@@ -46,7 +48,6 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
   const [tracks, setTracks] = useState<SurfaceTrack[]>([]);
   useEffect(() => {
     if (!enabled || typeof BroadcastChannel === 'undefined' || location.search.includes('sigma=owp-geographic')) return;
-    const bus = createBroadcastPlotBus();
     const leases = new Map<string, { track: SurfaceTrack; time: number }>();
     const identity = new BroadcastChannel(identityTopic);
     control.current = identity;
@@ -65,23 +66,28 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
           overrides.set(item.id,{time:data.time,value:item.identity,session:data.session});
       }
     };
-    const unsubscribe = bus.subscribe(PLOT_TOPIC, event => {
-      const track = sensorTrack(event.plot);
-      const time = Date.parse(event.emittedAt);
-      if (!track || Math.abs(Date.now() - time) > 5000 || time <= (leases.get(track.id)?.time ?? 0)) return;
-      leases.set(track.id, { track, time });
-    });
+    const bus = createExerciseBus(fakeMsSystemId, bootstrapPeerSystemId, frame=>releaseToPeer('plots',frame),
+      ({plot,time,removed,identity})=>{
+        const track=sensorTrack(plot);
+        if (!track) return;
+        if (removed) { leases.delete(track.id); setTracks(items=>items.filter(item=>item.id!==track.id)); return; }
+        if (validIdentity(identity)) track.classification=identity;
+        leases.set(track.id,{track,time});
+      });
     function tick() {
       const { ownship, objects, systems } = latest.current;
       const now = new Date().toISOString();
       // Never publish the device fix to the simulation bus.
       if (!real) {
+        const samples:ExerciseSample[]=[];
         for (const entity of [ownship, ...objects]) {
           if ((entity.type === EntityType.SURFACE_TRACK && !systems.ais) || (entity.type === EntityType.ENEMY && !systems.radar)) continue;
-          const event=createPlotEvent(fixture(entity, now), crypto.randomUUID(), now);
-          bus.publish(event);
-          releaseToPeer('plots',event);
+          const plot=fixture(entity,now);
+          if(plot.kind==='airfield') bus.airfield(plot,now);
+          else if(plot.kind==='air-track'||plot.kind==='ais-vessel')
+            samples.push({plot,identity:scenarioTrackPresentation(entity)?.identification});
         }
+        bus.publish(samples,now);
       }
       for (const [id,item] of overrides) {
         if (Date.now()-item.time>4500 && !leases.has(id)) overrides.delete(id);
@@ -101,7 +107,7 @@ export function useExercisePlots(enabled: boolean, real: boolean, ownship: Entit
     }
     tick();
     const timer = window.setInterval(tick, 500);
-    return () => { clearInterval(timer); overrides.clear(); control.current=null; identity.close(); unsubscribe(); bus.close(); };
+    return () => { clearInterval(timer); overrides.clear(); control.current=null; identity.close(); bus.close(); };
   }, [enabled, real]);
   function ownerOf(id: string) {
     const owner=owners.current.get(id);
@@ -132,15 +138,24 @@ export function useDeviceDisplay(enabled: boolean, fix: import('./useGps').Fix |
   useEffect(() => {
     if (!enabled || typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel('fakems.device-display.v1');
+    const publish=createExercisePublisher(fakeMsSystemId);
     const send = () => {
       const { fix, entities, marks } = view.current;
       // A shared fixed mark remains valid without a current device position.
       // Null payload still means the operator has stopped sharing altogether.
       const rows = [
         ...marks.map(({id,label,position})=>({id,label,position,kind:'point'})),
-        ...(fix ? entities.map(({id,label,position,type})=>({id,label,position,kind:type})) : []),
+        ...(fix ? entities.filter(entity=>entity.type===EntityType.AIRPORT).map(({id,label,position,type})=>({id,label,position,kind:type})) : []),
       ];
-      const payload = {time:Date.now(), fix, rows};
+      const time=Date.now();
+      const stamp=new Date(time).toISOString();
+      const samples:ExerciseSample[]=[];
+      if(fix) for(const entity of entities) {
+        const plot=fixture(entity,stamp);
+        if(plot.kind==='air-track'||plot.kind==='ais-vessel')
+          samples.push({plot:{...plot,id:entity.id},identity:scenarioTrackPresentation(entity)?.identification});
+      }
+      const payload = {time,fix,rows,tracks:publish(samples,stamp)};
       channel.postMessage(payload);
       releaseToPeer('display',payload);
     };

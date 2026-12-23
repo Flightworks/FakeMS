@@ -3,7 +3,6 @@ import { TouchKey, InputField, Segments, KeyGroup } from '../hmi/ui/Controls';
 import React, { useEffect, useState } from 'react';
 import { SigmaButton } from '@flightworks/sigma-ui';
 import { Link2, Plane, Radio, SatelliteDish, Workflow } from 'lucide-react';
-import sensorsDiagram from '../docs/sim-toolbox-sensors.svg';
 import { Entity, NavMode } from '../types';
 import type { useGps } from '../utils/useGps';
 
@@ -18,7 +17,7 @@ interface TopSystemBarProps {
   onMirror?: () => void;
   aisControls?: React.ReactNode;
   onZone?: () => void;
-  onSensors?: () => void;
+  onSensors?: (interop?:boolean) => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navOpen?: boolean;
@@ -52,27 +51,6 @@ const ClockWidget = () => {
     </div>
   );
 };
-
-function SensorsDiagram() {
-  const dialog = React.useRef<HTMLDialogElement>(null);
-  const [zoomed, setZoomed] = useState(false);
-  return <>
-    <SigmaButton aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-      <Workflow size={16} /> Diagram
-    </SigmaButton>
-    <dialog ref={dialog} className="sensor-diagram" aria-label="SIM Toolbox and Sigma-Sensors"
-      onKeyDown={event => event.stopPropagation()} onClose={() => setZoomed(false)}>
-      <div className="actions">
-        <SigmaButton onClick={() => setZoomed(value => !value)}>{zoomed ? 'Fit to screen' : 'Zoom in'}</SigmaButton>
-        <SigmaButton onClick={() => dialog.current?.close()}>Close diagram</SigmaButton>
-      </div>
-      <div className="diagram-view" tabIndex={0}>
-        <img src={sensorsDiagram} data-zoomed={zoomed} lang="fr" draggable={false}
-          alt="La Toolbox pilote le vol dans FakeMS. Sensors reçoit l’état de l’avion et la zone AIRPLAN et transmet des pistes simulées. Les deux applications échangent des points et des identifications. L’AIS externe reste local. Le GPS réel exige un accord."/>
-      </div>
-    </dialog>
-  </>;
-}
 
 function SimFlightControls({ownship, setOwnship}: Pick<TopSystemBarProps, 'ownship' | 'setOwnship'>) {
   // Continuous turns update the target on every tick. Only keep fields the pilot edited.
@@ -156,7 +134,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
   onMirror?: () => void;
   aisControls?: React.ReactNode;
   onZone?: () => void;
-  onSensors?: () => void;
+  onSensors?: (interop?:boolean) => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navMode: NavMode;
@@ -175,7 +153,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
       <div className="nav-fields">
       <div className="nav-keys">
         <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
-        {navMode === NavMode.SIM && <SensorsDiagram />}
+        {onSensors && <SigmaButton onClick={()=>onSensors(true)}><Workflow size={16}/> Interop</SigmaButton>}
       </div>
       {navMode === NavMode.SIM ? (
         <SimFlightControls ownship={ownship} setOwnship={setOwnship} />
@@ -196,7 +174,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
           <span>{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
         </div>
         <div className="nav-keys">
-          {onSensors && <SigmaButton onClick={onSensors}>Open Sensors</SigmaButton>}
+          {onSensors && <SigmaButton onClick={()=>onSensors()}>Open Sensors</SigmaButton>}
           {onZone && <SigmaButton onClick={onZone}>Zone</SigmaButton>}
           {pair && <SigmaButton onClick={pair.toggle} aria-pressed={!!pair.code}>
             <Link2 size={15}/>{pair.code ? 'End PWA link' : 'Pair Sensors PWA'}

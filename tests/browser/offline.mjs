@@ -86,17 +86,7 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
   await page.getByRole('button', {name: /NAV SIM/}).tap();
   const nav = page.getByRole('region', {name: 'Simulation settings'});
   await nav.getByRole('spinbutton', {name: /Speed/}).fill('95');
-  const diagramKey = nav.getByRole('button', {name: 'Diagram'});
-  await diagramKey.tap();
-  const diagram = page.getByRole('dialog', {name: /Sigma-Sensors/});
-  const image = diagram.getByRole('img');
-  await expect(image).toBeVisible();
-  await image.evaluate(node => node.decode());
-  await diagram.getByRole('button', {name: 'Zoom in'}).tap();
-  await expect.poll(() => image.evaluate(node => node.clientWidth)).toBeGreaterThan(390);
-  await page.keyboard.press('Escape');
-  await expect(diagram).toBeHidden();
-  await expect(diagramKey).toBeFocused();
+  await expect(nav.getByRole('button',{name:'Interop'})).toBeVisible();
   await expect(nav.getByRole('spinbutton', {name: /Speed/})).toHaveValue('95');
   await nav.getByRole('button', {name: 'Close navigation'}).tap();
   await page.keyboard.press('Control+k');
