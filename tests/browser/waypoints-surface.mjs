@@ -90,7 +90,7 @@ function menuChooser(menu, tap) {
 }
 
 async function sectorOffsets(menu) {
-  const sectors = await Promise.all(['INFO', 'WPT', /^(VIEW|NAV)$/].map(label =>
+  const sectors = await Promise.all(['TOOLS', 'WPT', 'VIEW', 'INFO', 'NAV', 'PLAN'].map(label =>
     menu.getByText(label, { exact: true }).locator('..').boundingBox()));
   return sectors.map(({ x, y }) => [Math.round(x - sectors[0].x), Math.round(y - sectors[0].y)]);
 }
@@ -316,6 +316,15 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       const neutral = mapMarker(page, 'surface-201');
       if (hasTouch) await neutral.tap();
       else await neutral.click();
+      if (width === 390) {
+        const close = page.getByRole('button', { name: 'Close actions' });
+        const hit = await close.boundingBox();
+        const box = await neutral.boundingBox();
+        const separation = Math.hypot(hit.x + hit.width / 2 - box.x - box.width / 2,
+          hit.y + hit.height / 2 - box.y - box.height / 2);
+        assert.ok(separation < 6 || separation >= 200, 'the clamped fan leaves the selected symbol visible');
+        if (captureDirectory) await page.screenshot({ path: join(captureDirectory, 'edge-contact.png') });
+      }
       await menuChooser(page.getByRole('group', { name: 'SIM 201' }), hasTouch
         ? (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y))
         : (x, y) => page.mouse.click(x, y))('INFO');
@@ -736,4 +745,73 @@ test('explicit NMEA import replaces the opt-in display fixtures', async t => {
   await expect(key).toHaveAccessibleName('AIS NMEA 5');
   await expect(page.locator('[data-entity-id^="surface-"]')).toHaveCount(0);
   await expect(page.locator('[data-entity-id^="ais-"]')).toHaveCount(5);
+});
+
+test('transparent centre keeps a selected contact visible and dismisses without clearing it', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 }, { hasTouch: true, search: '?nav=sim&tracks=fixtures' });
+  await page.getByRole('button', { name: 'AIS OFF' }).tap();
+  const marker = mapMarker(page, 'surface-201');
+  await marker.tap();
+  const menu = page.getByRole('dialog', { name: 'SIM 201' });
+  const close = menu.getByRole('button', { name: 'Close actions' });
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(close).toHaveCSS('font-size', '0px');
+  const hit = await close.boundingBox();
+  assert.ok(hit.width >= 44 && hit.height >= 44);
+  const x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
+  await markerAt(marker, { x, y });
+  if (captureDirectory) await page.screenshot({ path: join(captureDirectory, "contact-menu.png") });
+  await page.touchscreen.tap(x, y);
+  await expect(menu).toBeHidden();
+  await expect(page.locator('.hook-box')).toContainText('SIM 201');
+  await marker.tap();
+  await menu.getByRole('button', { name: 'TOOLS' }).press('Enter');
+  await menu.getByRole('button', { name: 'CPA/TCPA' }).press('Enter');
+  const motion = page.getByRole('dialog', { name: 'Relative motion' });
+  await expect(motion).toContainText('SIM 201');
+  await expect(motion.getByRole('button', { name: 'Calculate' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(motion).toBeHidden();
+});
+
+test('area search and alert previews never commit changes', async t => {
+  const page = await openPage(t, { width: 390, height: 844 }, { search: '?nav=sim' });
+  const menu = page.getByRole('dialog');
+  const choose = name => menu.getByRole('button', {name, exact: true}).press('Enter');
+  await page.getByRole('group', {name:'Stabilized map'}).press('Shift+F10');
+  await choose('WPT');
+  await choose('AREA');
+  await choose('PLAN');
+  await choose('SEARCH PATTERN');
+  await expect(menu.getByRole('button', {name:'Generate route'})).toBeDisabled();
+  await menu.getByLabel('Pattern').fill('Demo');
+  await choose('Close');
+  await page.getByRole('button', {name:/ALERT PREVIEW/}).click();
+  await expect(menu.getByRole('button', {name:'Acknowledge'})).toBeDisabled();
+  await choose('Close');
+  await expect(generatedWaypoint(page)).toHaveCount(0);
+});
+
+test('a hold on a displayed route opens insertion for the designated leg without appending a stop', async t => {
+  const page = await openPage(t, {width:1280, height:800}, {search:'?nav=sim'});
+  const tap = (x, y) => page.mouse.click(x, y);
+  for (const x of [350, 850]) {
+    const choose = await mapMenu(page, {x, y:x === 350 ? 560 : 640}, tap);
+    await choose('PLAN');
+    await choose('ADD TO ROUTE');
+  }
+  const line = page.locator('path[stroke="#67e8f9"]');
+  await expect(line).toBeVisible();
+  const middle = await line.evaluate(path => {
+    const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+    return {x:point.x, y:point.y};
+  });
+  const choose = await mapMenu(page, middle, tap);
+  await choose('EDIT');
+  await choose('INSERT WPT');
+  const dialog = page.getByRole('dialog', {name:'Insert waypoint'});
+  await expect(dialog).toContainText('Leg 1');
+  await expect(dialog.getByRole('button', {name:'Insert on leg'})).toBeDisabled();
+  await dialog.getByRole('button', {name:'Close'}).click();
+  await expect(page.getByRole('button', {name:/Mission/})).toContainText('2 stops');
 });

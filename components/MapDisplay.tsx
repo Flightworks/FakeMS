@@ -1,3 +1,4 @@
+import { usePreview, type PreviewKey } from './MissionPreview';
 import { generateTrackSymbol } from '../utils/trackSymbol';
 import { scenarioTrackPresentation } from '../utils/scenarioTracks';
 import { TrackSymbolMark } from './TrackSymbolMark';
@@ -22,7 +23,7 @@ import type { Fix } from '../utils/useGps';
 import { DistanceRings } from './DistanceRings';
 import { SurfaceTrackSymbol } from './SurfaceTrackSymbol';
 import {
-  Anchor, ArrowLeftRight, Crosshair, Eye, Info, ListFilter, MapPin, Move, Pencil, Trash2
+  FlaskConical, Route, Ruler as RulerIcon, Anchor, ArrowLeftRight, Crosshair, Eye, Info, ListFilter, MapPin, Move, Pencil, Trash2
 } from 'lucide-react';
 
 // Fix Leaflet's default icon path issues
@@ -58,6 +59,8 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onMapStatus?: (value: string) => void;
   centerMenuOpen?: boolean;
   onCloseCenterMenu?: () => void;
+  onOpenRoutes: () => void;
+  onMarkPosition?: () => void;
   onAddStop?: (position: Position, waypointId?: string) => void;
   routeLabels?: ReadonlyMap<string, string>;
   rehearsal?: ReturnType<typeof sampleMission>;
@@ -122,7 +125,36 @@ function consumeMenuClick(event: React.PointerEvent) {
   window.setTimeout(clear, 600);
 }
 
-function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
+// The SDK lays out a fan in array order. Never filter or reorder the six parent slots.
+function missionSectors(info: PieMenuOption, nav: PieMenuOption[], plan: PieMenuOption[], tools: PieMenuOption[],
+  editLabel: string, edit: PieMenuOption[], display: PieMenuOption[]): PieMenuOption[] {
+  return [
+    { label: 'TOOLS', icon: RulerIcon, subOptions: tools },
+    { label: editLabel, icon: Pencil, subOptions: edit },
+    { label: 'VIEW', icon: Eye, subOptions: display },
+    info,
+    { label: 'NAV', icon: Crosshair, subOptions: nav },
+    { label: 'PLAN', icon: Route, subOptions: plan },
+  ];
+}
+
+// Test in the same unrotated pixel space as the displayed route, including wrapped copies.
+function nearestLeg(map: L.Map, segments: Position[][], position: Position, longitude: number) {
+  let best = 22;
+  let leg: number | undefined;
+  for (const segment of segments) {
+    const points = linePositions(segment, longitude);
+    for (let i = 1; i < points.length; i++) {
+      const [lat, lon] = linePositions([position], (points[i - 1][1] + points[i][1]) / 2)[0];
+      const distance = L.LineUtil.pointToSegmentDistance(map.latLngToLayerPoint([lat, lon]),
+        map.latLngToLayerPoint(points[i - 1]), map.latLngToLayerPoint(points[i]));
+      if (distance <= best) { best = distance; leg = i; }
+    }
+  }
+  return leg;
+}
+
+function MapPieMenu({ hook, markerId, ...props }: PieMenuProps & { hook?: () => void; markerId?: string }) {
   useLayoutEffect(() => { hook?.(); }, []);
   // The SDK renders the parent ring first, followed by the open sub-menu.
   // Keep the shortcut inside this menu and use its native keyboard activation.
@@ -141,8 +173,23 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   // The SDK fans the sectors toward the upper left and puts the title above them.
   const viewport=document.querySelector("[data-placing]");
   const width=viewport?.clientWidth||innerWidth, height=viewport?.clientHeight||innerHeight;
-  const x = Math.min(Math.max(props.x, Math.min(182, width / 2)), Math.max(width - 144, width / 2));
-  const y = Math.min(Math.max(props.y, Math.min(208, height / 2)), Math.max(height - 96, height / 2));
+  // Centre on the symbol, even for an off-centre tap. Keep the fan stationary during a gesture.
+  const [anchor] = useState(() => {
+    const box = markerId && viewport?.querySelector('[data-entity-id="' + CSS.escape(markerId) + '"]')
+      ?.closest('.custom-entity-icon')?.getBoundingClientRect();
+    return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: props.x, y: props.y };
+  });
+  const left = Math.min(182, width / 2), right = width - left;
+  const top = Math.min(208, height / 2), bottom = Math.max(height - 182, height / 2);
+  let x = Math.min(Math.max(anchor.x, left), right);
+  let y = Math.min(Math.max(anchor.y, top), bottom);
+  // Near the edge, move the whole fan clear of the contact instead of putting a sector over it.
+  if (markerId && Math.hypot(x - anchor.x, y - anchor.y) > 5) {
+    if (anchor.y - 210 >= top) y = anchor.y - 210;
+    else if (anchor.x + 210 <= right) x = anchor.x + 210;
+    else if (anchor.x - 210 >= left) x = anchor.x - 210;
+    else if (anchor.y + 245 <= bottom) y = anchor.y + 245;
+  }
   const pressedInMenu = useRef(false);
   const ignoreOpeningRelease = (event: React.MouseEvent) => {
     // Releasing the original hold must not select a sector shifted under it by clamping.
@@ -154,7 +201,7 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[60]" role="group" aria-label={props.title} onKeyDown={triggerByNumber}
+    <div className="fixed inset-0 z-[60]" role="group" data-symbol-menu={markerId} aria-label={props.title} onKeyDown={triggerByNumber}
       onPointerDownCapture={event => {
         pressedInMenu.current = true;
         // A new press in a transparent part of the fan dismisses it immediately.
@@ -167,6 +214,10 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
         props.onClose();
       }}
       onPointerUpCapture={event=>{consumeMenuClick(event);ignoreOpeningRelease(event)}} onClickCapture={ignoreOpeningRelease}>
+      {markerId && Math.hypot(x - anchor.x, y - anchor.y) > 200 &&
+        <svg aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none">
+          <line x1={anchor.x} y1={anchor.y} x2={x} y2={y} stroke="#bae6fd" strokeDasharray="4 5" />
+        </svg>}
       <PieMenu {...props} keyboardNavigation x={x} y={y} />
     </div>,
     document.body,
@@ -231,7 +282,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
   onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
-  centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
+  centerMenuOpen, onCloseCenterMenu, onOpenRoutes, onMarkPosition, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, hiddenTracks, ...view
 }) => {
@@ -285,89 +336,100 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     view.onPan(mapOffset(base, position));
   };
 
-  const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint): PieMenuOption[] => {
+  const preview = usePreview();
+  const [area, setArea] = useState<{position: Position; x: number; y: number}>();
+
+  const getPieOptions = (position: Position, subject?: Entity | DisplayWaypoint, areaPreview = false): PieMenuOption[] => {
     if (playbackOptions) return playbackOptions;
-    const ownshipMenu = subject?.id === ownship.id;
-    const localWaypoint = subject && 'provenance' in subject && subject.provenance === 'local';
-    const contact = subject && 'type' in subject && isSurfaceTrack(subject);
-    const localContact = contact && !subject.received;
-    const waypointOptions: PieMenuOption[] = localWaypoint
-      ? [
-          { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
-          { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
-        ]
-      : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
-
-    if (onAddStop && !ownshipMenu) {
-      waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
-        action: () => onAddStop(position, subject?.id) });
-    }
-    if (localWaypoint) {
-      // Destructive action kept last, away from the frequent actions, flagged danger.
-      waypointOptions.push({ label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') });
-    }
-
-    const centerOption: PieMenuOption = {
-      label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
-    };
-    // CENTER always leads its ring so its direction is constant across every context.
-    const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
-      centerOption,
-      {
-        label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks,
-      },
-      {
-        label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
-        action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
-      },
-      {
-        label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
-        action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
-      },
+    const own = subject?.id === ownship.id;
+    const local = subject && 'provenance' in subject && subject.provenance === 'local';
+    const contact = subject && 'type' in subject && (isSurfaceTrack(subject)
+      || subject.type === EntityType.ENEMY || subject.type === EntityType.FRIENDLY || subject.type === EntityType.SCENARIO_TRACK);
+    const leg = !subject && !areaPreview && mapRef.current
+      ? nearestLeg(mapRef.current, routeSegments, position, ownship.position.lon) : undefined;
+    const coordinates = position.lat.toFixed(5) + '°, ' + position.lon.toFixed(5) + '°';
+    const context = subject?.label ?? (leg ? 'Leg ' + leg + ' · ' : '') + coordinates;
+    const draft = (label: string, key: PreviewKey): PieMenuOption => ({
+      label, icon: FlaskConical, action: () => preview(key, context),
+    });
+    const nav: PieMenuOption[] = [
+      { label: 'CENTER', icon: Crosshair, action: own ? view.onResetStab : () => centerMap(position) },
     ];
-    // Recovery (L5): only on the open map, in last position, while contacts stay hidden (LIFO undo).
-    if (!subject && onContactAction && hiddenTracks && hiddenTracks.size > 0) {
-      const lastHidden = [...hiddenTracks].pop();
-      if (lastHidden) {
-        viewOptions.push({ label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHidden, 'unhide') });
-      }
-    }
-    if (subject && !ownshipMenu && onDirectTo) {
-      viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
-      viewOptions.push({label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true)});
-    }
-
-    // Track actions are grouped on the TRACK ring so NAV keeps 3 constant items in every context.
-    const trackOptions: PieMenuOption[] = [];
-    if (contact && onContactAction) {
-      if (localContact) {
-        trackOptions.push({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
-      }
-      trackOptions.push(
-        { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
-        { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
-      );
-      if (onAddStop) {
-        trackOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
-          action: () => onAddStop(position, subject?.id) });
-      }
-    }
-
-    // The order fixes the angle of each category in all contexts.
-    const infoOption: PieMenuOption = {
+    const display: PieMenuOption[] = [];
+    const plan: PieMenuOption[] = [];
+    const tools = [draft('MEASURE', 'measure')];
+    const edit: PieMenuOption[] = [];
+    let editLabel = 'WPT';
+    const info: PieMenuOption = {
       label: 'INFO', icon: Info,
-      action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position),
+      action: subject && !own ? () => onSelectEntity(subject.id) : () => onInspectPosition(position),
     };
-    const slots: PieMenuOption[] = [infoOption];
-    if (!ownshipMenu) {
-      slots.push(
-        trackOptions.length > 0
-          ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
-          : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
-      );
+    if (areaPreview) {
+      return missionSectors(draft('INFO', 'area'), nav, [draft('SEARCH PATTERN', 'search'), draft('TASK', 'mission')],
+        [draft('SURFACE', 'area')], 'EDIT', [draft('BOUNDARY', 'area')], [draft('STYLE', 'appearance')]);
     }
-    slots.push({ label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions });
-    return slots;
+    if (subject && !own && onDirectTo) {
+      nav.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) },
+        { label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true) });
+    }
+    if (onAddStop && !own && !leg) {
+      const add: PieMenuOption = { label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
+        action: () => onAddStop(position, subject?.id) };
+      plan.push(add);
+      // Retain the existing WPT / TRACK shortcut while crews learn PLAN.
+      edit.push(add);
+    }
+    plan.push({ label: 'ROUTES', icon: Route, action: onOpenRoutes }, draft('TASK', 'mission'));
+    if (contact) {
+      editLabel = 'TRACK';
+      if (isSurfaceTrack(subject) && onContactAction) {
+        if (!subject.received) edit.unshift({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
+        const focus = { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') };
+        const hide = { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') };
+        nav.push(focus);
+        display.push(hide);
+        edit.splice(subject.received ? 0 : 1, 0, focus, hide);
+      } else {
+        edit.unshift({ label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
+      }
+      edit.push(draft('ASSOCIATE', 'associate'));
+      tools.unshift(draft('CPA/TCPA', 'motion'));
+      display.unshift(draft('HISTORY', 'history'));
+    } else if (own) {
+      editLabel = 'MARK';
+      if (onMarkPosition) edit.push({ label: 'MARK NOW', icon: MapPin, action: onMarkPosition });
+      edit.push(draft('REPORT', 'mission'));
+    } else if (local) {
+      edit.unshift({ label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
+        { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') });
+      edit.push({ label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') });
+    } else if (leg) {
+      editLabel = 'EDIT';
+      edit.push(draft('INSERT WPT', 'insert'), { label: 'REORDER', icon: Route, action: onOpenRoutes });
+      plan.push(draft('COMPARE', 'compare'));
+    } else {
+      edit.unshift({ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) });
+      if (!subject) edit.push(draft('LINE', 'line'), draft('CIRCLE', 'circle'), {
+        label: 'AREA', icon: FlaskConical, action: () => setArea({position, x: innerWidth / 2, y: innerHeight / 2}),
+      });
+    }
+    if (!contact) tools.push(draft('XTK / ETA', 'progress'), draft('ENDURANCE', 'endurance'));
+    if (!subject || own) {
+      display.push(
+        nav[0],
+        { label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks },
+        { label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
+          action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })) },
+        { label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
+          action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })) },
+      );
+      const lastHidden = hiddenTracks && [...hiddenTracks].pop();
+      if (!subject && lastHidden && onContactAction) {
+        display.push({ label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHidden, 'unhide') });
+      }
+    }
+    if (!display.length) display.push(draft('LABEL', 'appearance'));
+    return missionSectors(info, nav, plan, tools, editLabel, edit, display);
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
@@ -381,7 +443,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     const subject = context.entityId === ownship.id ? ownship
       : waypoints.find(waypoint => waypoint.id === context.entityId) ?? entities.find(entity => entity.id === context.entityId);
     if (!subject) return null;
-    return <MapPieMenu {...props} hook={subject.id === ownship.id ? undefined : () => onHook?.(subject.id)} title={subject.label} options={getPieOptions(subject.position, subject)} />;
+    return <MapPieMenu {...props} markerId={subject.id} hook={subject.id === ownship.id ? undefined : () => onHook?.(subject.id)} title={subject.label} options={getPieOptions(subject.position, subject)} />;
   };
 
   // Position changes every frame. Preserve the marker DOM during a press.
@@ -446,6 +508,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       releasePoint.current = { x: event.clientX, y: event.clientY };
     }}>
       <Ruler viewport={viewportRef} project={positionAt} geo={{distance:distanceBetween,bearing:bearingBetween}}/>
+      {area && <MapPieMenu title="AREA · PREVIEW" x={area.x} y={area.y} onClose={() => setArea(undefined)}
+        options={getPieOptions(area.position, undefined, true)} hapticEnabled={gestureSettings.hapticEnabled} />}
       {centerMenuOpen && <PositionedPieMenu x={(viewportRef.current?.clientWidth || innerWidth) / 2} y={(viewportRef.current?.clientHeight || innerHeight) / 2}
         title="MAP ACTION" onClose={onCloseCenterMenu}
         hapticEnabled={gestureSettings.hapticEnabled} glowIntensity={gestureSettings.glowIntensity}

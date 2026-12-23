@@ -1,3 +1,4 @@
+import { PreviewButton } from './MissionPreview';
 import { Toolbox } from '../hmi/ui/Toolbox';
 import { useEffect, useState } from 'react';
 import { SigmaButton, SigmaSelect } from '@flightworks/sigma-ui';
@@ -44,6 +45,7 @@ export function ContactPanel({ track, classifying, onClassify, onFocus, onAdd, o
         <SigmaButton onClick={onAdd}>Add to route</SigmaButton>
         <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>
         <SigmaButton onClick={onHide}>Hide track</SigmaButton>
+        <PreviewButton screen="associate" subject={track.label} />
 
       </div>
     </Toolbox>

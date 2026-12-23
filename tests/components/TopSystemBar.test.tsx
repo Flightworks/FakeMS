@@ -1,3 +1,4 @@
+import { MissionPreviews } from '../../components/MissionPreview';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
@@ -15,7 +16,7 @@ describe('TopSystemBar Component', () => {
 
 
   it('displays correct time format', () => {
-    render(<TopSystemBar {...mockProps} />);
+    render(<TopSystemBar {...mockProps} />, { wrapper: MissionPreviews });
     const zuluText = screen.getByText('Z');
     expect(zuluText).toBeInTheDocument();
 
@@ -25,9 +26,9 @@ describe('TopSystemBar Component', () => {
   });
 
   it('groups Mission and NAV as Permanent Widgets', () => {
-    render(<TopSystemBar {...mockProps} />);
+    render(<TopSystemBar {...mockProps} />, { wrapper: MissionPreviews });
     const widgets = screen.getByRole('group', { name: 'Permanent Widgets' });
-    expect(widgets.querySelectorAll('button')).toHaveLength(2);
+    expect(widgets.querySelectorAll('button')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: /NAV *REAL/ }));
     fireEvent.click(screen.getByRole('button', { name: /Mission *Idle/ }));
     expect(mockProps.onNav).toHaveBeenCalledOnce();
@@ -39,7 +40,7 @@ describe('TopSystemBar Component', () => {
     const toggleLayer = vi.fn();
     const gps = { fix: null, live: false, status: 'Acquiring GPS…', age: null, retry: vi.fn() };
     const { rerender } = render(<TopSystemBar {...mockProps} navOpen setNavMode={setNavMode} gps={gps}
-      layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />);
+      layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />, { wrapper: MissionPreviews });
     expect(screen.getByRole('region', { name: 'Location settings' })).toBeInTheDocument();
     expect(screen.queryByText('Target Heading (°T)')).not.toBeInTheDocument();
     const ais = screen.getByRole('button', { name: /AIS/ });

@@ -28,6 +28,35 @@ Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact o
 
 Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
+The mission fan uses six stable positions. Number keys follow the same order on every object.
+
+| Key | Sector | Purpose |
+| --- | --- | --- |
+| 1 | TOOLS | Measurements and calculations |
+| 2 | WPT, TRACK, MARK or EDIT | Actions specific to the selected object |
+| 3 | VIEW | Visibility, vectors and history |
+| 4 | INFO | Inspect the selection |
+| 5 | NAV | Center and navigation commands |
+| 6 | PLAN | Route and task actions |
+
+Tap the transparent centre over a symbol to dismiss the menu and keep the selection. On a crowded edge, a dashed line connects the offset menu to its opening position. The fan stays still during a gesture. Rehearsal keeps its compact playback menu.
+
+### Mission interface previews
+
+An amber flask marks a preview. You can inspect fields and enter draft values. Closing the dialog discards them. Disabled controls cannot save, calculate, generate a route, associate observations or acknowledge an alert. A dash means that a result is unavailable.
+
+| Entry | Preview |
+| --- | --- |
+| Hold clear map → WPT → LINE, CIRCLE or AREA | Geometry entry. AREA opens a separate preview fan with EDIT → BOUNDARY and PLAN → SEARCH PATTERN. |
+| Hold the cyan route line → EDIT → INSERT WPT | Insertion on the nearest displayed leg. PLAN → COMPARE opens plan comparison. |
+| TOOLS → XTK / ETA or ENDURANCE | Route progress and estimated endurance. NAV settings also expose endurance. |
+| Track → VIEW → HISTORY, TOOLS → CPA/TCPA or TRACK → ASSOCIATE | Track history, relative motion and association. Surface track details also expose association. |
+| Mission → Mission planning or PLAN → TASK | Objective, phase and task |
+| Routes → Compare plans | Route comparison |
+| ALERT PREVIEW | Alert centre and acknowledgement layout |
+
+The two-finger ruler, route editor, route rehearsal and GPX export remain available. The previews do not replay recorded tracks.
+
 ### Static waypoints
 
 Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).

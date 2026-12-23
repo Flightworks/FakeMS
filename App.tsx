@@ -1,3 +1,4 @@
+import { MissionPreviews } from "./components/MissionPreview";
 import { useRealAis } from './utils/useRealAis';
 import {useIdentification} from './utils/useIdentification';
 import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
@@ -646,7 +647,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   };
 
   return (
-    <Workspace
+    <MissionPreviews><Workspace
       className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
       data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
       style={{ '--ui-scale': prototypeSettings.uiScale } as any}
@@ -682,6 +683,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             ] : undefined}
             routeLabels={routeLabels}
             onAddStop={addStop}
+            onOpenRoutes={openRoutes} onMarkPosition={canMark ? markPosition : undefined}
             onCreateWaypoint={createWaypoint}
             onPlaceWaypoint={movingWaypointId ? placeWaypoint : undefined}
             onToggleSurfaceTracks={() => toggleSystem('ais')}
@@ -923,7 +925,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         <DocumentViewer filename={openDoc} onClose={() => setOpenDoc(null)} uiScale={prototypeSettings.uiScale} />
       )}
 
-    </Workspace>
+    </Workspace></MissionPreviews>
   );
 };
 
