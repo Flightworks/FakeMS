@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPlotEvent, PLOT_TOPIC } from '@flightworks/sigma-contracts';
-import { BOOTSTRAP_PLOT_CHANNEL, createBroadcastPlotBus } from '@flightworks/sigma-interop';
+import { createExerciseBus } from '@flightworks/sigma-interop/exercise';
+import { fakeMsSystemId, bootstrapPeerSystemId } from '../../utils/geographicIdentity';
 import { EntityType, NavMode, type Entity, type SystemStatus } from '../../types';
 import { getCommands, type CommandContext } from '../../utils/CommandRegistry';
 import { EARTH_RADIUS } from '../../utils/geo';
@@ -136,16 +136,15 @@ describe('mode commands and the exercise bus', () => {
 
   it('does not publish exercise plots in REAL, and publishes surface plots only when AIS is on', async () => {
     const heard: string[] = [];
-    const spy = createBroadcastPlotBus({ channelName: BOOTSTRAP_PLOT_CHANNEL });
-    spy.subscribe(PLOT_TOPIC, event => { heard.push(event.plot.kind + ':' + event.plot.id); });
+    const spy = createExerciseBus(bootstrapPeerSystemId,fakeMsSystemId,()=>{}, event => { heard.push(event.plot.kind + ':' + event.plot.id); });
     const surface = SYNTHETIC_SURFACE_TRACKS[0];
-    const real = renderHook(() => useExercisePlots(true, true, ownship, [surface, mover], systems({ ais: true })));
+    const real = renderHook(() => useExercisePlots(true, true, ownship, [surface, mover], systems({ ais: true }), () => {}));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     expect(heard).toEqual([]);
     real.unmount();
 
     heard.length = 0;
-    const sim = renderHook(() => useExercisePlots(true, false, ownship, [surface, mover], systems()));
+    const sim = renderHook(() => useExercisePlots(true, false, ownship, [surface, mover], systems(), () => {}));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     expect(heard.some(item => item.startsWith('air-track:fakems/ownship'))).toBe(true);
     expect(heard.some(item => item.startsWith('air-track:fakems/en-1'))).toBe(true);
@@ -153,7 +152,7 @@ describe('mode commands and the exercise bus', () => {
     sim.unmount();
 
     heard.length = 0;
-    const shown = renderHook(() => useExercisePlots(true, false, ownship, [surface], systems({ ais: true, radar: false })));
+    const shown = renderHook(() => useExercisePlots(true, false, ownship, [surface], systems({ ais: true, radar: false }), () => {}));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     expect(heard.some(item => item === `ais-vessel:fakems/${surface.id}`)).toBe(true);
     shown.unmount();
@@ -161,8 +160,8 @@ describe('mode commands and the exercise bus', () => {
   });
 
   it('accepts a fresh synthetic sensor plot and ignores a stale or unclassified one', async () => {
-    const view = renderHook(() => useExercisePlots(true, false, ownship, [], systems()));
-    const bus = createBroadcastPlotBus();
+    const view = renderHook(() => useExercisePlots(true, false, ownship, [], systems(), () => {}));
+    const bus = createExerciseBus(bootstrapPeerSystemId,fakeMsSystemId,()=>{},()=>{});
     const now = new Date().toISOString();
     const uuid = '12345678-1234-4234-8234-123456789abc';
     const plot = {
@@ -170,11 +169,10 @@ describe('mode commands and the exercise bus', () => {
       position: { lat: 1.5, lon: 2.5 }, kind: 'ais-vessel' as const, mmsi: '123456789',
       observedAt: now, speedKt: 14, courseDeg: 180,
     };
-    bus.publish(createPlotEvent(plot, crypto.randomUUID(), now));
-    bus.publish(createPlotEvent({ ...plot, id: 'sensors/friend/7/' + uuid, speedKt: 1000 }, crypto.randomUUID(), now));
+    bus.publish([{plot,identity:'suspect'},{plot:{...plot,id:'sensors/friend/7/'+uuid,speedKt:1000}}],now);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 700)); });
-    expect(view.result.current).toHaveLength(1);
-    expect(view.result.current[0]).toMatchObject({
+    expect(view.result.current.tracks).toHaveLength(1);
+    expect(view.result.current.tracks[0]).toMatchObject({
       id: plot.id, classification: 'suspect', trackNumber: 42, received: true, speed: 14, heading: 180,
     });
     view.unmount();

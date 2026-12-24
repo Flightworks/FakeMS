@@ -83,6 +83,12 @@ test('Bootstrap PWA starts and creates waypoints offline without touching a sibl
     return samples.size;
   });
   assert.ok(colors > 10, 'the offline atlas draws geographic detail');
+  await page.getByRole('button', {name: /NAV SIM/}).tap();
+  const nav = page.getByRole('region', {name: 'Simulation settings'});
+  await nav.getByRole('spinbutton', {name: /Speed/}).fill('95');
+  await expect(nav.getByRole('button',{name:'Interop'})).toBeVisible();
+  await expect(nav.getByRole('spinbutton', {name: /Speed/})).toHaveValue('95');
+  await nav.getByRole('button', {name: 'Close navigation'}).tap();
   await page.keyboard.press('Control+k');
   const input = page.getByPlaceholder(/^Type a command/);
   await input.fill('WPT 34.049, -118.231 Offline Point');

@@ -30,9 +30,17 @@ Build with `npm run build -- --mode bootstrap`. Bootstrap opens in **SIM** and r
 
 For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **WPT → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
 
+## Bootstrap tracks and AIRPLAN
+
+In the paired build, open **NAV → Open Sensors** or use a second active page. On a Sensors exercise contact select **INFO → Classification**. The map waits for the owner's response. **Show in Sensors** opens its row in the active peer. **Hide track** changes only this map. The geographic UCI track remains read-only.
+
+In SIM choose **NAV → Zone → Rectangle**. Tap opposite corners on empty map space. Choose a name and a purpose, then **Share zone**. Use **Zone** again to rename, resize or remove the rectangle. Sensors filters its list on demand. A saved rectangle survives a map restart. The two apps must use compatible SDK versions.
+
 ## External AIS display
 
 Select **NAV → Live AIS** to connect to Open Waters near Toulon. The AIS key shows the number of vessels or a feed error. Hiding the layer keeps the connection open. Select **Stop live AIS** to disconnect. **NAV → Import NMEA** accepts local recordings up to 5 MB. No connection or simulated vessel starts automatically. External positions expire after 120 seconds and stay outside UCI and the exercise bus.
+
+In Bootstrap, **NAV → Share AIS locally** sends display data and editable notes through a separate browser channel. Enable only on a trusted origin. Every listening page in the same storage partition can receive these data. Notes belong to the map session, keyed by MMSI. Display traffic is excluded from UCI, exercise plots and the Dev relay. Separate devices or isolated PWA partitions cannot share this overlay.
 
 [Interface guide](docs/03-interface-guide.md) · [Device settings](docs/04-configuration.md) · [Scratchpad](docs/05-scratchpad-guide.md) · [Build, tests and exchange](docs/06-sigma-sdk.md)
 

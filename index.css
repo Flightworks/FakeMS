@@ -223,7 +223,7 @@
   .qak-stack button { height:48px; width:50px; padding:1px; }
   .qak-stack button svg { height:16px; }
 }
-@media(max-width:500px) {
+@media(max-width:540px) {
   .permanent-widgets { gap:4px; }
   .pw.touch-key { min-width:0; padding-inline:5px; width:15vw; }
   .pw.touch-key .sigma-quick-action__label { letter-spacing:0; }
@@ -232,7 +232,7 @@
   .system-clock > span { font-size:.78rem; }
   .system-clock span span { display:none; }
 }
-@media(max-width:370px) { .system-clock { display:none; } .pw.touch-key {width:21vw;} }
+@media(max-width:370px) { .system-clock { display:none; } .pw.touch-key {width:17vw;} }
 .direct-strip { position:absolute; top:calc(5rem + env(safe-area-inset-top)); right:.6rem; z-index:28; }
 .direct-strip button { background:#101f2e; color:#ffd481; border:1px solid #ad873f; border-radius:6px; min-height:44px; font: bold 12px monospace; padding:0 12px; max-width:48vw; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 

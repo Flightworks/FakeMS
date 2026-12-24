@@ -20,6 +20,6 @@ Simulated air contacts remain available in REAL. **RADAR** shows air tracks and 
 
 ## AIS feed
 
-FakeMS can ingest real AIS traffic and show it as local surface tracks on the map. **NAV → Import NMEA** loads an NMEA 0183 recording (`.nmea`, `.txt` or `.log`): `!AIVDM`/`!AIVDO` sentences of types 1, 2 and 3 (Class A positions) and type 5 (static data, vessel name) are decoded. Class B messages (types 18/19/24), SAR beacons (type 14) and other sentence types are silently ignored. Alternatively, select **NAV → Live AIS** to request the experimental Open Waters feed for Toulon. Vessels expire 120 seconds after their last update. The UCI bus only carries simulated messages.
+FakeMS can ingest real AIS traffic and show it as local surface tracks on the map. **NAV → Import NMEA** loads an NMEA 0183 recording (`.nmea`, `.txt` or `.log`): `!AIVDM`/`!AIVDO` sentences of types 1, 2 and 3 (Class A positions) and type 5 (static data, vessel name) are decoded. Class B messages (types 18/19/24), SAR beacons (type 14) and other sentence types are silently ignored. Alternatively, select **NAV → Live AIS** to request the experimental Open Waters feed for Toulon. Vessels expire 120 seconds after their last update. Optional local sharing with Sensors uses a separate same-partition display channel. The UCI bus only carries simulated messages.
 
 [Interface guide](03-interface-guide.md) · [Scratchpad](05-scratchpad-guide.md)

@@ -4,9 +4,9 @@ import type { SetStateAction } from 'react';
 import {
   geographicDisplayPosition, isUciWaypointMessage, UCI_GEOGRAPHIC_SCHEMA_VERSION,
 } from '@flightworks/sigma-contracts/uci-geographic';
-import type { UciWaypointMessage } from '@flightworks/sigma-contracts/uci-geographic';
+import type { UciZoneMessage, UciWaypointMessage } from '@flightworks/sigma-contracts/uci-geographic';
 import {
-  createBroadcastGeographicLink, createGeographicExchange, createLocalGeographicLink, WAYPOINT_TOPIC,
+  createBroadcastGeographicLink, createGeographicExchange, createLocalGeographicLink, WAYPOINT_TOPIC, ZONE_TOPIC,
 } from '@flightworks/sigma-interop/geographic-exchange';
 import type { GeographicExchange, GeographicFrame } from '@flightworks/sigma-interop/geographic-exchange';
 import { createOwpGeographicLink } from '@flightworks/sigma-interop/owp-geographic';
@@ -121,7 +121,7 @@ function receivedObjects(frames: GeographicFrame[]) {
       });
       continue;
     }
-    tracks.push(receivedSurfaceTrack(frame.message));
+    if (frame.topic!==ZONE_TOPIC) tracks.push(receivedSurfaceTrack(frame.message));
   }
   return { waypoints, tracks };
 }
@@ -134,6 +134,7 @@ export function useBootstrapGeography(publish: boolean,
   const handledProposals = useRef(new Map<string, WaypointProposalAck>());
   const canTransmit = useRef(false);
   const [localWaypoints, showLocalWaypoints] = useState<LocalWaypoint[]>([]);
+  const [zone,setZone]=useState<UciZoneMessage>();
   const [frames, setFrames] = useState<GeographicFrame[]>([]);
   const [calStatus, setCalStatus] = useState<'connecting' | 'ready' | 'disconnected'>();
   const [calRejected, setCalRejected] = useState(false);
@@ -174,6 +175,7 @@ export function useBootstrapGeography(publish: boolean,
       unsubscribe = current.subscribe(() => setFrames(current.snapshot()));
       setFrames(current.snapshot());
       showLocalWaypoints(readOwnedWaypoints(current).map(localDisplay));
+      setZone(publish && !cal && !receiveOnly ? ownedZone(current) : undefined);
       canTransmit.current = !owp;
       if (!owp && !receiveOnly) {
         if (publish) current.synchronize(peerId);
@@ -239,7 +241,8 @@ export function useBootstrapGeography(publish: boolean,
       void owp.ready.then(() => {
         if (!active) return;
         try {
-          current.reannounce();
+          // The reference CAL has no zone registration.
+          for (const frame of current.ownedSnapshot()) if (frame.topic!==ZONE_TOPIC) owp.send(frame);
           canTransmit.current = true;
           setCalStatus('ready');
         } catch {
@@ -291,7 +294,29 @@ export function useBootstrapGeography(publish: boolean,
   }, []);
 
   const objects = useMemo(() => receivedObjects(frames), [frames]);
-  return { ...objects, localWaypoints, setLocalWaypoints, calStatus, calRejected, checkpointFailed };
+  function saveZone(next?:UciZoneMessage) {
+    const current=exchange.current;
+    if (!current || !publish || !canTransmit.current) return false;
+    try {
+      const prior=ownedZone(current);
+      if (prior?.OpZone.MessageHeader.Timestamp!==zone?.OpZone.MessageHeader.Timestamp ||
+          prior?.OpZone.MessageData.OpZoneID.UUID!==zone?.OpZone.MessageData.OpZoneID.UUID) {
+        setZone(prior);
+        return false;
+      }
+      if (next) current.publish(next);
+      else if (!prior || !current.withdraw(ZONE_TOPIC,prior.OpZone.MessageData.OpZoneID.UUID)) return false;
+      setZone(next);
+      return true;
+    } catch { setCheckpointFailed(true); return false; }
+  }
+  return { ...objects, zone, saveZone, localWaypoints, setLocalWaypoints, calStatus, calRejected, checkpointFailed };
+}
+
+function ownedZone(instance:GeographicExchange) {
+  for (const frame of instance.ownedSnapshot()) {
+    if (frame.topic===ZONE_TOPIC && frame.message.OpZone.ObjectState!=='REMOVED') return frame.message;
+  }
 }
 
 function readOwnedWaypoints(instance: GeographicExchange): UciWaypointMessage[] {

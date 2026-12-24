@@ -49,12 +49,13 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   entities: Entity[];
   waypoints: readonly DisplayWaypoint[];
   onHook?: (id: string | null) => void;
-  onOwnshipTap?: () => void;
+  onOwnshipPoint?: () => void;
   real?: boolean;
   streets?: boolean;
   fresh?: boolean;
   gpsFix?: Fix | null;
   trail?: Position[][];
+  zoneLayer?: React.ReactNode;
   onMapStatus?: (value: string) => void;
   centerMenuOpen?: boolean;
   onCloseCenterMenu?: () => void;
@@ -70,7 +71,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onWaypointAction: (id: string, action: WaypointAction) => void;
   onDirectTo?: (id: string, tactical?: boolean) => void;
   onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => void;
-  hiddenTracks?: ReadonlySet<string>;
+  lastHiddenId?: string;
   fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
   guidancePosition?: Position;
@@ -127,6 +128,12 @@ function MapPieMenu({ hook, ...props }: PieMenuProps & { hook?: () => void }) {
   // The SDK renders the parent ring first, followed by the open sub-menu.
   // Keep the shortcut inside this menu and use its native keyboard activation.
   const triggerByNumber = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // A second dialog would leave two different targets for the same key.
+    if (event.shiftKey && event.key === 'F10') {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
     if (!(event.target instanceof HTMLButtonElement)) return;
@@ -228,14 +235,13 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
-  onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
+  onHook, onOwnshipPoint, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
-  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, hiddenTracks, ...view
+  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, lastHiddenId, ...view
 }) => {
-  const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef(entities);
@@ -262,11 +268,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    if (id === ownship.id) {
-      ownshipTapped.current = true;
-      onOwnshipTap?.();
-      return;
-    }
+    // The SDK opens the same radial menu for a tap and a hold.
+    if (id === ownship.id) return;
     onHook?.(id);
   };
 
@@ -296,8 +299,13 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           { label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
           { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
         ]
-      : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
+      : ownshipMenu && real && !fresh
+        ? [{ label: 'WAIT GPS', icon: MapPin }]
+        : [{ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) }];
 
+    if (ownshipMenu && onOwnshipPoint) {
+      waypointOptions.push({ label: 'AZ/DIST', icon: ArrowLeftRight, action: onOwnshipPoint });
+    }
     if (onAddStop && !ownshipMenu) {
       waypointOptions.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
         action: () => onAddStop(position, subject?.id) });
@@ -310,7 +318,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     const centerOption: PieMenuOption = {
       label: 'CENTER', icon: Crosshair, action: ownshipMenu ? view.onResetStab : () => centerMap(position),
     };
-    // CENTER always leads its ring so its direction is constant across every context.
+    // CENTER comes first. The SDK also uses the number of items to compute angles.
     const viewOptions: PieMenuOption[] = subject ? [centerOption] : [
       centerOption,
       {
@@ -320,17 +328,19 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })),
       },
-      {
+    ];
+    if (!subject || ownshipMenu) {
+      viewOptions.push({
         label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
         action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })),
-      },
-    ];
-    // Recovery (L5): only on the open map, in last position, while contacts stay hidden (LIFO undo).
-    if (!subject && onContactAction && hiddenTracks && hiddenTracks.size > 0) {
-      const lastHidden = [...hiddenTracks].pop();
-      if (lastHidden) {
-        viewOptions.push({ label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHidden, 'unhide') });
-      }
+      });
+    }
+    // Keep five sectors even when there is nothing to restore. Adding a sector
+    // on demand rotates DET by 21 degrees and puts UNHIDE under the original tap.
+    if (!subject && onContactAction) {
+      viewOptions.push(lastHiddenId
+        ? { label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHiddenId, 'unhide') }
+        : { label: '0 HIDDEN', icon: Eye });
     }
     if (subject && !ownshipMenu && onDirectTo) {
       viewOptions.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
@@ -340,10 +350,12 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     // Track actions are grouped on the TRACK ring so NAV keeps 3 constant items in every context.
     const trackOptions: PieMenuOption[] = [];
     if (contact && onContactAction) {
-      if (localContact) {
-        trackOptions.push({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
-      }
+      // Removing CLASSIFY on a received track would shift HIDE into FOCUS's slot.
+      // Slot one always opens an inspector without writing to the source.
       trackOptions.push(
+        localContact
+          ? { label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') }
+          : { label: 'DETAILS', icon: Info, action: () => onSelectEntity(subject.id) },
         { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') },
         { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') },
       );
@@ -358,20 +370,17 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       label: 'INFO', icon: Info,
       action: subject && !ownshipMenu ? () => onSelectEntity(subject.id) : () => onInspectPosition(position),
     };
-    const slots: PieMenuOption[] = [infoOption];
-    if (!ownshipMenu) {
-      slots.push(
-        trackOptions.length > 0
-          ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
-          : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
-      );
-    }
-    slots.push({ label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions });
-    return slots;
+    return [
+      infoOption,
+      trackOptions.length > 0
+        ? { label: 'TRACK', icon: Pencil, subOptions: trackOptions }
+        : { label: 'WPT', icon: MapPin, subOptions: waypointOptions },
+      { label: subject && !ownshipMenu ? 'NAV' : 'VIEW', icon: Eye, subOptions: viewOptions },
+    ];
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
-    if (onPlaceWaypoint || (context.entityId === ownship.id && ownshipTapped.current)) return <DismissMenu close={close} />;
+    if (onPlaceWaypoint) return <DismissMenu close={close} />;
     const props = { x: context.x, y: context.y, onClose: close,
       glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
     if (context.type === 'MAP') {
@@ -421,7 +430,6 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   return (
     <div ref={viewportRef} data-placing={!!onPlaceWaypoint} className="absolute inset-0" onPointerDownCapture={event => {
-      ownshipTapped.current = false;
       releasePoint.current = null;
       multiTouch.current = !event.isPrimary;
     }} onPointerDown={event => {
@@ -461,6 +469,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           return (
           <>
             <MapReference mapRef={mapRef} />
+            {zoneLayer}
             {real && gpsFix && fresh && <Circle center={[gpsFix.position.lat, gpsFix.position.lon]} radius={gpsFix.accuracy}
               interactive={false} pathOptions={{ color: '#67e8f9', fillOpacity: .12, weight: 1 }} />}
             {trail.length > 0 && <Trail segments={trail} west={ownship.position.lon < 0} />}
