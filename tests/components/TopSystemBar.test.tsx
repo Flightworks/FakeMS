@@ -42,7 +42,7 @@ describe('TopSystemBar Component', () => {
     const { rerender } = render(<TopSystemBar {...mockProps} navOpen setNavMode={setNavMode} gps={gps}
       layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />, { wrapper: MissionPreviews });
     expect(screen.getByRole('region', { name: 'Location settings' })).toBeInTheDocument();
-    expect(screen.queryByText('Target Heading (°T)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', {name: /Heading/})).not.toBeInTheDocument();
     const ais = screen.getByRole('button', { name: /AIS/ });
     expect(ais).toHaveAttribute('aria-pressed', 'false');
     expect(ais).toHaveTextContent('OFF');
@@ -54,8 +54,49 @@ describe('TopSystemBar Component', () => {
     rerender(<TopSystemBar {...mockProps} navOpen navMode={NavMode.SIM} setNavMode={setNavMode} gps={gps}
       layers={{ radar: true, ais: false }} toggleLayer={toggleLayer} />);
     expect(screen.getByRole('region', { name: 'Simulation settings' })).toBeInTheDocument();
-    expect(screen.getByText('Target Heading (°T)')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', {name: /Heading/})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'REAL' }));
     expect(setNavMode).toHaveBeenCalledWith(NavMode.REAL);
+  });
+
+  it('keeps edits across ticks and validates all three targets before applying', () => {
+    const setOwnship = vi.fn();
+    const props = {...mockProps, navMode: NavMode.SIM, navOpen: true, setOwnship};
+    const ownship = {...props.ownship, targetHeading: 15, targetSpeed: 120, turnRate: 3, continuousTurn: 'R' as const};
+    const {rerender} = render(<TopSystemBar {...props} ownship={ownship} />);
+    const [heading, speed, rate] = screen.getAllByRole('spinbutton');
+    const button = (name: string) => screen.getByRole('button', {name});
+    const apply = button('Apply All');
+    fireEvent.click(button('-90'));
+    expect(heading).toHaveValue(285);
+    fireEvent.change(speed, {target: {value: '90'}});
+    fireEvent.change(rate, {target: {value: '0'}});
+    expect(apply).toBeDisabled();
+    fireEvent.change(rate, {target: {value: '2.5'}});
+    rerender(<TopSystemBar {...props} ownship={{...ownship, targetHeading: 20}} />);
+    expect(heading).toHaveValue(285);
+    expect(speed).toHaveValue(90);
+    expect(setOwnship).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    expect(setOwnship.mock.calls[0][0](ownship)).toMatchObject({
+      targetHeading: 285, targetSpeed: 90, turnRate: 2.5, continuousTurn: null,
+    });
+  });
+
+  it('cancels drafts and captures the current heading immediately without changing speed', () => {
+    const setOwnship = vi.fn();
+    const ownship = {...mockProps.ownship, heading: 359.9, targetHeading: 359.9, targetSpeed: 120, continuousTurn: 'L' as const};
+    render(<TopSystemBar {...mockProps} navOpen navMode={NavMode.SIM} ownship={ownship} setOwnship={setOwnship} />);
+    const [heading, speed] = screen.getAllByRole('spinbutton');
+    expect(heading).toHaveValue(0);
+    fireEvent.change(heading, {target: {value:'360'}});
+    expect(screen.getByText('Apply All')).toBeDisabled();
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(heading).toHaveValue(0);
+    expect(setOwnship).not.toHaveBeenCalled();
+    fireEvent.change(speed, {target: {value:'105'}});
+    fireEvent.click(screen.getByText('Hold HDG'));
+    expect(setOwnship.mock.calls[0][0](ownship)).toMatchObject({targetHeading: 359.9, targetSpeed: 120, continuousTurn: null});
+    expect(speed).toHaveValue(105);
   });
 });

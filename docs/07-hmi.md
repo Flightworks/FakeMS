@@ -62,7 +62,7 @@ On touch hardware verify slow pinches, deliberate holds, both orders of finger r
 
 ## Paired display and offline review
 
-In the paired build, load both applications online before disconnecting. Check NAV for PWA readiness. **NAV → Open Sensors** places the peer beside or below the map. This keeps both views in the same browser context when iPadOS isolates Home Screen applications. Share GPS and marks explicitly in REAL. Turning off sharing or leaving REAL disables the mirror. Opening a pane alone does not grant consent. A short ownship tap keeps the existing detail toggle and exposes **Point AZ/DIST**. A hold still opens the radial menu.
+In the paired build, load both applications online before disconnecting. Check NAV for PWA readiness. **NAV → Open Sensors** places the peer beside or below the map. This keeps both views in the same browser context when iPadOS isolates Home Screen applications. Share GPS and marks explicitly in REAL. Turning off sharing or leaving REAL disables the mirror. Opening a pane alone does not grant consent. Tap or hold ownship to open INFO, WPT and VIEW. Choose WPT → AZ/DIST for the Sensors editor or VIEW → DET to toggle details.
 
 Install each application from its directory URL with Safari’s Add to Home Screen. Close previous windows after updating. Check the installed copies online once, then reopen with Wi-Fi and cellular disabled. The bundled overview is available offline. Online street tiles need a connection. Deleting website data can erase local work.
 
@@ -71,3 +71,22 @@ Install each application from its directory URL with Safari’s Add to Home Scre
 With both apps online under the same Dev login, select the mode first, then NAV → Pair Sensors PWA. Enter the eight digits under Liaison PWA on the separate display. The Dev relay carries released exercise data via Cloudflare. GPS and marks require an additional Sensor display action. Do not send sensitive data. Check for two different fresh timestamps and coordinates during travel. An amber LAST FIX is historical. Check precise location permissions and hardware if it persists. End PWA link before leaving the session. A change of mode resets the pairing. This does not discover peers on an offline LAN. The integrated panel remains available when both apps share a browser context.
 
 While Sensor display is enabled in REAL, a missing fix keeps the shared fixed marks available as relative origins. No last fix or moving objects are sent during the outage. Turning sharing off clears the mirror. This display data remains outside the UCI geographic service.
+
+## Pie menu review after #53
+
+The first acceptance criterion is that a practiced gesture has the same effect when the data source changes. The second is that an unavailable action cannot silently be replaced by a command with a different effect. Numeric shortcuts are optional accelerators. Use touch alone for the first evaluation.
+
+In the first version, the SDK distributed three received-track actions over the arc reserved for four local-track actions. This moved HIDE into the second keyboard position. Dropping WPT on ownship also rotated the two remaining primary actions by 25 degrees and removed NEW HERE.
+
+| On the review branch | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| Empty map or ownship | INFO | WPT | VIEW | |
+| Track | INFO | TRACK | NAV | |
+| TRACK on a local exercise contact | CLASSIFY | FOCUS | HIDE | ADD TO ROUTE |
+| TRACK on a received contact | DETAILS | FOCUS | HIDE | ADD TO ROUTE |
+
+DETAILS deliberately duplicates INFO. This preserves the other three angles without assigning a write action to a received AIS measurement. An ownship hold can create a waypoint with NEW HERE in simulation or with a fresh device position. An expired position shows WAIT GPS. Pressing Shift+F10 inside a menu keeps a single target for keyboard input.
+
+The VIEW ring reserves the fifth slot. It reads **0 HIDDEN** when there are no eligible tracks. It offers **UNHIDE** when at least one hidden contact still exists in the active layer. Expired and withdrawn contacts cannot block recovery. On the first version, adding the fifth sector changed the sweep from 30 to 24 degrees. DET shifted by 21 degrees. A tap at (591, 271) in the centered menu on a 1024 × 768 tablet then restored a contact. The regression test compares all four positions and repeats the tap after hiding a contact.
+
+For a tablet check, alternate a local contact and a received contact. Focus each, drag to HIDE, restore in reverse order and repeat near each map edge. Hold ownship, open WPT and cancel. Check the first action after an interruption. Record wrong selections, corrections and time to recover. Any unintended hide, route addition or guidance change calls for further review. Repeat with representative gloves and motion before accepting the layout.

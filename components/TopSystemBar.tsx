@@ -3,7 +3,7 @@ import { Toolbox } from '../hmi/ui/Toolbox';
 import { TouchKey, InputField, Segments, KeyGroup } from '../hmi/ui/Controls';
 import React, { useEffect, useState } from 'react';
 import { SigmaButton } from '@flightworks/sigma-ui';
-import { X } from 'lucide-react';
+import { Link2, Plane, Radio, SatelliteDish, Workflow } from 'lucide-react';
 import { Entity, NavMode } from '../types';
 import type { useGps } from '../utils/useGps';
 
@@ -17,7 +17,8 @@ interface TopSystemBarProps {
   mirror?: boolean;
   onMirror?: () => void;
   aisControls?: React.ReactNode;
-  onSensors?: () => void;
+  onZone?: () => void;
+  onSensors?: (interop?:boolean) => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navOpen?: boolean;
@@ -52,11 +53,89 @@ const ClockWidget = () => {
   );
 };
 
-const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, pair, aisControls, onSensors }: {
+function SimFlightControls({ownship, setOwnship}: Pick<TopSystemBarProps, 'ownship' | 'setOwnship'>) {
+  // Continuous turns update the target on every tick. Only keep fields the pilot edited.
+  const [draft, setDraft] = useState<Partial<Record<'heading' | 'speed' | 'rate', string>>>({});
+  const actual = Math.round(ownship.heading ?? 0) % 360;
+  const target = Math.round(ownship.targetHeading ?? actual) % 360;
+  const speed = Math.round(ownship.speed ?? 0);
+  const targetSpeed = ownship.targetSpeed ?? speed;
+  const turnRate = ownship.turnRate ?? 3;
+  const heading = draft.heading ?? String(target);
+  const airspeed = draft.speed ?? String(targetSpeed);
+  const rate = draft.rate ?? String(turnRate);
+  const validHeading = heading.trim() !== '' && +heading >= 0 && +heading < 360;
+  const validSpeed = airspeed.trim() !== '' && Number.isFinite(+airspeed) && +airspeed >= 0;
+  const validRate = Number.isFinite(+rate) && +rate > 0;
+  const turn = ownship.continuousTurn;
+  const changingHeading = target !== actual;
+
+  function apply() {
+    setOwnship(prev => ({
+      ...prev, targetHeading: draft.heading === undefined ? prev.targetHeading : +heading,
+      targetSpeed: +airspeed, turnRate: +rate, continuousTurn: null,
+    }));
+    setDraft({});
+  }
+
+  function steer(direction: 'L' | 'R' | null) {
+    setOwnship(prev => ({
+      ...prev, continuousTurn: direction,
+      targetHeading: direction ? prev.targetHeading : prev.heading ?? prev.targetHeading,
+    }));
+
+  }
+
+  return <>
+    <section className="nav-section" aria-label="Flight targets">
+      <div className="nav-caption">
+        <h3><Plane size={15}/> Flight targets</h3>
+        <span className="nav-actual">Now {String(actual).padStart(3,'0')}°T · {speed} kt</span>
+      </div>
+      <div className="nav-targets">
+        <InputField type="number" label="Heading" unit="°T" min={0} step="any"
+          value={heading} applied={String(target)} onDraft={heading => setDraft({...draft, heading})}
+          error={validHeading ? undefined : '0 to <360°'} />
+        <InputField type="number" label="Speed" unit="kt" min={0} step="any"
+          value={airspeed} applied={String(targetSpeed)} onDraft={speed => setDraft({...draft, speed})}
+          error={validSpeed ? undefined : 'Min 0 kt'} />
+        <InputField type="number" label="Turn rate" unit="°/s" step="any"
+          value={rate} applied={String(turnRate)} onDraft={rate => setDraft({...draft, rate})}
+          error={validRate ? undefined : 'Above 0°/s'} />
+      </div>
+      <div role="group" aria-label="Heading change in degrees" className="actions">
+        {[-90, 90, 180].map(delta =>
+          <SigmaButton key={delta} disabled={!validHeading}
+            onClick={() => setDraft({...draft, heading: String((Math.round(+heading) + delta + 360) % 360)})}>
+            {delta > 0 ? '+' : ''}{delta}
+          </SigmaButton>)}
+      </div>
+      <div className="actions">
+        <SigmaButton tone="primary" onClick={apply} disabled={!validHeading || !validSpeed || !validRate}>Apply All</SigmaButton>
+        <SigmaButton onClick={() => setDraft({})}>Cancel</SigmaButton>
+      </div>
+    </section>
+    <section className="nav-section" aria-label="Immediate turn controls">
+      <div className="nav-caption">
+        <h3>Continuous turn</h3>
+        <span>{turn ? (turn === 'L' ? 'Turning left' : 'Turning right') :
+          changingHeading ? 'To ' + target + '°T' : 'Holding heading'}</span>
+      </div>
+      <div className="actions">
+        <SigmaButton onClick={() => steer('L')} aria-pressed={turn === 'L'}>↺ L</SigmaButton>
+        <SigmaButton onClick={() => steer(null)}>Hold HDG</SigmaButton>
+        <SigmaButton onClick={() => steer('R')} aria-pressed={turn === 'R'}>↻ R</SigmaButton>
+      </div>
+    </section>
+  </>;
+}
+
+const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gps, mirror, onMirror, pair, aisControls, onZone, onSensors }: {
   mirror?: boolean;
   onMirror?: () => void;
   aisControls?: React.ReactNode;
-  onSensors?: () => void;
+  onZone?: () => void;
+  onSensors?: (interop?:boolean) => void;
   pair?: ReturnType<typeof import('../utils/displaySession').useDisplaySession>;
   gps?: ReturnType<typeof useGps>;
   navMode: NavMode;
@@ -69,165 +148,46 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
   useEffect(()=>{
     if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(()=>setOfflineReady(true));
   },[]);
-  const [tempHdg, setTempHdg] = useState<string>('0');
-  const [tempSpd, setTempSpd] = useState<string>('120');
-  const [tempTrn, setTempTrn] = useState<string>('3');
-  const [isHeadingLocked, setIsHeadingLocked] = useState(false);
-
-
-  useEffect(() => {
-    setTempHdg(ownship.targetHeading !== undefined ? Math.round(ownship.targetHeading).toString() : (ownship.heading !== undefined ? Math.round(ownship.heading).toString() : '0'));
-    setTempSpd(ownship.targetSpeed !== undefined ? Math.round(ownship.targetSpeed).toString() : (ownship.speed !== undefined ? Math.round(ownship.speed).toString() : '120'));
-    setTempTrn(ownship.turnRate !== undefined ? ownship.turnRate.toString() : '3');
-  }, [ownship.targetHeading, ownship.targetSpeed, ownship.turnRate]);
-
-  useEffect(() => {
-    if (!isHeadingLocked || navMode !== NavMode.SIM) return;
-    setOwnship(prev => ({ ...prev, targetHeading: prev.heading ?? prev.targetHeading, continuousTurn: null }));
-  }, [isHeadingLocked, ownship.heading, navMode, setOwnship]);
-
-  const valid = [tempHdg, tempSpd, tempTrn].every(value => value.trim() !== '' && Number.isFinite(Number(value)))
-    && +tempHdg >= 0 && +tempHdg < 360 && +tempSpd >= 0 && +tempTrn > 0;
-  const applyParams = () => {
-    const hdg = parseFloat(tempHdg);
-    const spd = parseFloat(tempSpd);
-    const trn = parseFloat(tempTrn);
-    setOwnship(prev => ({
-      ...prev,
-      targetHeading: !isNaN(hdg) ? hdg : prev.targetHeading,
-      targetSpeed: !isNaN(spd) ? spd : prev.targetSpeed,
-      turnRate: !isNaN(trn) ? trn : prev.turnRate,
-      continuousTurn: null // Clear continuous turn on manual override
-    }));
-    setIsHeadingLocked(false);
-  };
-
-  const applyHeadingPreset = (delta: number) => {
-    const base = parseFloat(tempHdg);
-    const newHdg = Math.round(((isNaN(base) ? 0 : base) + delta + 360) % 360);
-    setTempHdg(newHdg.toString());
-  };
-
-  const setContinuousTurn = (dir: 'L' | 'R' | null) => {
-    setOwnship(prev => ({ ...prev, continuousTurn: dir }));
-    if (dir) setIsHeadingLocked(false);
-  };
-
-  const actualHdg = Math.round(ownship.heading ?? 0);
-  const targetHdg = Math.round(ownship.targetHeading ?? actualHdg);
-  const hdgDiff = ((targetHdg - actualHdg + 180 + 360) % 360) - 180;
-  const turnIndicator = ownship.continuousTurn === 'R' ? '↻ R (CONT)' : ownship.continuousTurn === 'L' ? '↺ L (CONT)' : Math.abs(hdgDiff) < 1 ? '—' : hdgDiff > 0 ? '↻ R' : '↺ L';
-
-  const actualSpd = Math.round(ownship.speed ?? 0);
-  const targetSpd = Math.round(ownship.targetSpeed ?? actualSpd);
-  const spdIndicator = Math.abs(targetSpd - actualSpd) < 1 ? '—' : targetSpd > actualSpd ? '▲' : '▼';
-
   return (
     <Toolbox onClose={onClose} closeLabel="Close navigation" name={navMode===NavMode.SIM?'Simulation settings':'Location settings'}
       title={navMode===NavMode.SIM?'Sim Toolbox':'Device location'}>
       <div className="nav-fields">
-      <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
-      {onSensors && <div className="flex items-center justify-between gap-2">
-        <SigmaButton onClick={onSensors}>Open Sensors</SigmaButton>
-        <span className="text-xs text-slate-300">{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
-      </div>}
-      {aisControls}
-      {pair && <>
-        <SigmaButton onClick={pair.toggle}>{pair.code?'End PWA link':'Pair Sensors PWA'}</SigmaButton>
-        {pair.code && <strong role="status" className="text-white">PWA · {pair.code} · {pair.state || 'connecting'}</strong>}
-        <p className="text-xs text-slate-300">Dev · Same login. Enter code in Sensors. Released data travels via Cloudflare.</p>
-      </>}
-      {navMode === NavMode.REAL ? <>
-        <p role="status" className="text-sm text-slate-100">{gps?.status}</p>
-        <p className="text-xs text-slate-300">Street map requests reveal the viewed area to OpenStreetMap.</p>
-        <SigmaButton onClick={gps?.retry}>Retry location</SigmaButton>
-        {onMirror && <>
-          <SigmaButton onClick={onMirror} aria-pressed={mirror}>Sensor display · {mirror ? 'On' : 'Off'}</SigmaButton>
-          <p className="text-xs text-slate-300">Share GPS and marks for this REAL session, including with a paired PWA via Cloudflare.</p>
-        </>}
-      </> : <>
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <span className="text-slate-400 text-[10px] font-bold uppercase">Target Heading (°T)</span>
-          <span className="text-[10px] font-mono">
-            <span className="text-slate-500">{actualHdg}° →</span>
-            <span className={`ml-1 ${ownship.continuousTurn ? 'text-emerald-400' : Math.abs(hdgDiff) < 1 ? 'text-slate-500' : 'text-amber-400'}`}>{turnIndicator}</span>
-          </span>
+      <div className="nav-keys">
+        <Segments label="Mode" value={navMode} options={[NavMode.REAL,NavMode.SIM]} onChange={setNavMode}/>
+        {onSensors && <SigmaButton onClick={()=>onSensors(true)}><Workflow size={16}/> Interop</SigmaButton>}
+      </div>
+      {navMode === NavMode.SIM ? (
+        <SimFlightControls ownship={ownship} setOwnship={setOwnship} />
+      ) : (
+        <div className="nav-section">
+          <p role="status">{gps?.status}</p>
+          <p>Street map requests reveal the viewed area to OpenStreetMap.</p>
+          <SigmaButton onClick={gps?.retry}>Retry location</SigmaButton>
+          {onMirror && <>
+            <SigmaButton onClick={onMirror} aria-pressed={mirror}>Sensor display · {mirror ? 'On' : 'Off'}</SigmaButton>
+            <p>Share GPS and marks for this REAL session, including with a paired PWA via Cloudflare.</p>
+          </>}
         </div>
-        <InputField type="number" label="Heading" unit="°T" layout="inline" value={tempHdg} applied={String(targetHdg)}
-          onDraft={setTempHdg} error={!tempHdg.trim()||+tempHdg<0||+tempHdg>=360?'Check heading':undefined}
-        />
-        <div className="flex gap-1 mt-0.5">
-          {[{label: '+90', delta: 90}, {label: '+180', delta: 180}, {label: 'RCPL', delta: 180}].map(p => (
-            <button
-              key={p.label}
-              onClick={(e) => { e.stopPropagation(); applyHeadingPreset(p.delta); }}
-              disabled={navMode !== NavMode.SIM}
-              className="min-h-11 flex-1 text-xs font-bold rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-slate-300 transition-colors"
-            >{p.label}</button>
-          ))}
+      )}
+      {(onSensors || pair || onZone) && <section className="nav-section" aria-label="Sigma Sensors">
+        <div className="nav-caption">
+          <h3><Radio size={15} /> Sigma Sensors</h3>
+          <span>{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
         </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-slate-400 text-[10px] font-bold uppercase">Continuous Turn</span>
-        <div className="flex gap-1">
-          <button
-            onClick={() => setContinuousTurn('L')}
-            disabled={navMode !== NavMode.SIM}
-            className={`min-h-11 flex-1 text-xs font-bold rounded border transition-colors ${ownship.continuousTurn === 'L' ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}`}
-          >↺ L</button>
-          <button
-            onClick={() => setContinuousTurn(null)}
-            disabled={navMode !== NavMode.SIM}
-            className={`min-h-11 flex-1 text-xs font-bold rounded border transition-colors ${!ownship.continuousTurn ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}`}
-          >OFF</button>
-          <button
-            onClick={() => setContinuousTurn('R')}
-            disabled={navMode !== NavMode.SIM}
-            className={`min-h-11 flex-1 text-xs font-bold rounded border transition-colors ${ownship.continuousTurn === 'R' ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}`}
-          >↻ R</button>
+        <div className="nav-keys">
+          {onSensors && <SigmaButton onClick={()=>onSensors()}>Open Sensors</SigmaButton>}
+          {onZone && <SigmaButton onClick={onZone}>Zone</SigmaButton>}
+          {pair && <SigmaButton onClick={pair.toggle} aria-pressed={!!pair.code}>
+            <Link2 size={15}/>{pair.code ? 'End PWA link' : 'Pair Sensors PWA'}
+          </SigmaButton>}
         </div>
-      </div>
-
-      <button
-        onClick={(e) => { e.stopPropagation(); setIsHeadingLocked(v => !v); }}
-        disabled={navMode !== NavMode.SIM}
-        className={`min-h-11 w-full text-xs font-bold rounded border transition-colors disabled:opacity-40 ${
-          isHeadingLocked
-            ? 'bg-amber-600/20 border-amber-500 text-amber-400'
-            : 'bg-slate-800 border-slate-600 text-slate-400 hover:border-amber-600 hover:text-amber-400'
-        }`}
-      >
-        {isHeadingLocked ? '🔒 HDG LOCKED — Flying Straight' : 'LOCK HDG (Stop Rotation)'}
-      </button>
-
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <span className="text-slate-400 text-[10px] font-bold uppercase">Target speed</span>
-          <span className="text-[10px] font-mono">
-            <span className="text-slate-500">{actualSpd}kt →</span>
-            <span className={`ml-1 ${Math.abs(targetSpd - actualSpd) < 1 ? 'text-slate-500' : 'text-blue-400'}`}>{spdIndicator}</span>
-          </span>
-        </div>
-        <InputField type="number" label="Speed" unit="kt" layout="inline" value={tempSpd} applied={String(targetSpd)}
-          onDraft={setTempSpd} error={!tempSpd.trim()||+tempSpd<0?'Check speed':undefined}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1">
-
-        <InputField type="number" label="Turn rate" unit="°/s" layout="inline" value={tempTrn} applied={String(ownship.turnRate??3)}
-          onDraft={setTempTrn} error={!tempTrn.trim()||+tempTrn<=0?'Check turn rate':undefined}
-        />
-      </div>
-
-      {!valid && <p role="alert" className="text-sm text-amber-300">Use heading 0–359°, nonnegative speed and a positive turn rate.</p>}
-      <div className="actions">
-        <SigmaButton tone="primary" onClick={applyParams} disabled={!valid}>Apply All</SigmaButton>
-        <SigmaButton onClick={()=>{setTempHdg(String(targetHdg));setTempSpd(String(targetSpd));setTempTrn(String(ownship.turnRate??3));}}>Cancel</SigmaButton>
-      </div>
-      </>}
+        {pair && <p>Dev · Same login · Shared data via Cloudflare.</p>}
+        {pair?.code && <strong role="status">PWA · {pair.code} · {pair.state || 'connecting'}{pair.state === 'waiting' && ' · Enter code in Sensors'}</strong>}
+      </section>}
+      {aisControls && <section className="nav-section nav-ais" aria-label="External AIS">
+        <h3><SatelliteDish size={15}/> External AIS</h3>
+        {aisControls}
+      </section>}
       </div>
       <PreviewButton screen="endurance" />
     </Toolbox>
@@ -236,7 +196,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
 
 
 export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship, setOwnship, gps, navOpen, onNav,
-  mirror, onMirror, pair, aisControls, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
+  mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
   aisLive, aisConnecting, aisPaused, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
   const preview = usePreview();
@@ -260,7 +220,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
       <TouchKey label="ALERT" subLabel="PREVIEW" format="wide" className="pw" data-tone="neutral" onClick={() => preview("alerts")} />
     </KeyGroup>
     {navOpen && <div className="nav-tools">
-      <NavigationTools aisControls={aisControls} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
+      <NavigationTools aisControls={aisControls} onZone={onZone} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />
     </div>}
   </div>;
 }

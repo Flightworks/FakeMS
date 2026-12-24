@@ -16,7 +16,9 @@ function current(entity:Entity) {
 // Only scenario entities on the shared display are addressable. Never touch
 // the geographic provider, ownship, or another producer's contacts.
 export function useIdentification(enabled:boolean, real:boolean, visible:Entity[],
-  update:Dispatch<SetStateAction<Entity[]>>) {
+  update:Dispatch<SetStateAction<Entity[]>>, onLocate:(id:string)=>void) {
+  const locate=useRef(onLocate);
+  locate.current=onLocate;
   const view=useRef(visible);
   view.current=visible;
   useEffect(()=>{
@@ -31,6 +33,11 @@ export function useIdentification(enabled:boolean, real:boolean, visible:Entity[
       releaseToPeer('identity',state);
     }
     channel.onmessage=({data})=>{
+      if (data?.kind==='locate' && data.session===session && Number.isFinite(data.time) && Math.abs(Date.now()-data.time)<4500) {
+        const match=view.current.find(e=>key(e)===data.id && current(e));
+        if (match) locate.current(match.id);
+        return;
+      }
       if (data?.kind!=='change' || data.session!==session || !Number.isFinite(data.time)
         || Math.abs(Date.now()-data.time)>4500 || !validIdentity(data.identity)
         || !validIdentity(data.expected) || !view.current.some(e=>key(e)===data.id && current(e)===data.expected)) return;

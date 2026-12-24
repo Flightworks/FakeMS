@@ -50,12 +50,13 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   entities: Entity[];
   waypoints: readonly DisplayWaypoint[];
   onHook?: (id: string | null) => void;
-  onOwnshipTap?: () => void;
+  onOwnshipPoint?: () => void;
   real?: boolean;
   streets?: boolean;
   fresh?: boolean;
   gpsFix?: Fix | null;
   trail?: Position[][];
+  zoneLayer?: React.ReactNode;
   onMapStatus?: (value: string) => void;
   centerMenuOpen?: boolean;
   onCloseCenterMenu?: () => void;
@@ -73,7 +74,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onWaypointAction: (id: string, action: WaypointAction) => void;
   onDirectTo?: (id: string, tactical?: boolean) => void;
   onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => void;
-  hiddenTracks?: ReadonlySet<string>;
+  lastHiddenId?: string;
   fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
   guidancePosition?: Position;
@@ -159,6 +160,12 @@ function MapPieMenu({ hook, markerId, ...props }: PieMenuProps & { hook?: () => 
   // The SDK renders the parent ring first, followed by the open sub-menu.
   // Keep the shortcut inside this menu and use its native keyboard activation.
   const triggerByNumber = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // A second dialog would leave two different targets for the same key.
+    if (event.shiftKey && event.key === 'F10') {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
     if (!(event.target instanceof HTMLButtonElement)) return;
@@ -279,14 +286,13 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
-  onHook, onOwnshipTap, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
+  onHook, onOwnshipPoint, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
   centerMenuOpen, onCloseCenterMenu, onOpenRoutes, onMarkPosition, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
-  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, hiddenTracks, ...view
+  systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, lastHiddenId, ...view
 }) => {
-  const ownshipTapped = useRef(false);
   const mapRef = useRef<L.Map | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef(entities);
@@ -313,11 +319,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       }
       return;
     }
-    if (id === ownship.id) {
-      ownshipTapped.current = true;
-      onOwnshipTap?.();
-      return;
-    }
+    // The SDK opens the same radial menu for a tap and a hold.
+    if (id === ownship.id) return;
     onHook?.(id);
   };
 
@@ -388,7 +391,8 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         const hide = { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') };
         nav.push(focus);
         display.push(hide);
-        edit.splice(subject.received ? 0 : 1, 0, focus, hide);
+        if (subject.received) edit.unshift({ label: 'DETAILS', icon: Info, action: () => onSelectEntity(subject.id) });
+        edit.splice(1, 0, focus, hide);
       } else {
         edit.unshift({ label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
       }
@@ -396,7 +400,9 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
       tools.unshift(draft('CPA/TCPA', 'motion'));
       display.unshift(draft('HISTORY', 'history'));
     } else if (own) {
-      editLabel = 'MARK';
+      edit.push(real && !fresh ? { label: 'WAIT GPS', icon: MapPin }
+        : { label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
+      if (onOwnshipPoint) edit.push({ label: 'AZ/DIST', icon: ArrowLeftRight, action: onOwnshipPoint });
       if (onMarkPosition) edit.push({ label: 'MARK NOW', icon: MapPin, action: onMarkPosition });
       edit.push(draft('REPORT', 'mission'));
     } else if (local) {
@@ -423,9 +429,10 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
         { label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
           action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })) },
       );
-      const lastHidden = hiddenTracks && [...hiddenTracks].pop();
-      if (!subject && lastHidden && onContactAction) {
-        display.push({ label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHidden, 'unhide') });
+      if (!subject && onContactAction) {
+        display.push(lastHiddenId
+          ? { label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHiddenId, 'unhide') }
+          : { label: '0 HIDDEN', icon: Eye });
       }
     }
     if (!display.length) display.push(draft('LABEL', 'appearance'));
@@ -433,7 +440,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
   };
 
   const renderContextMenu = (context: MapContext, close: () => void) => {
-    if (onPlaceWaypoint || (context.entityId === ownship.id && ownshipTapped.current)) return <DismissMenu close={close} />;
+    if (onPlaceWaypoint) return <DismissMenu close={close} />;
     const props = { x: context.x, y: context.y, onClose: close,
       glowIntensity: gestureSettings.glowIntensity, hapticEnabled: gestureSettings.hapticEnabled };
     if (context.type === 'MAP') {
@@ -483,7 +490,6 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
 
   return (
     <div ref={viewportRef} data-placing={!!onPlaceWaypoint} className="absolute inset-0" onPointerDownCapture={event => {
-      ownshipTapped.current = false;
       releasePoint.current = null;
       multiTouch.current = !event.isPrimary;
     }} onPointerDown={event => {
@@ -525,6 +531,7 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
           return (
           <>
             <MapReference mapRef={mapRef} />
+            {zoneLayer}
             {real && gpsFix && fresh && <Circle center={[gpsFix.position.lat, gpsFix.position.lon]} radius={gpsFix.accuracy}
               interactive={false} pathOptions={{ color: '#67e8f9', fillOpacity: .12, weight: 1 }} />}
             {trail.length > 0 && <Trail segments={trail} west={ownship.position.lon < 0} />}

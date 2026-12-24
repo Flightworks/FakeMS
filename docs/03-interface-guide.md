@@ -24,7 +24,7 @@ The blue dot is the device fix. The circle shows reported horizontal accuracy. T
 
 ## Pie Menu
 
-Tap ownship to toggle its detail line. Hold it for the Pie Menu. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
+Tap or hold ownship to open the Pie Menu. Select **VIEW → DET** to toggle the detail line. In the paired build, select **WPT → AZ/DIST** to open the Sensors point editor. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
 
 Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
@@ -33,7 +33,7 @@ The mission fan uses six stable positions. Number keys follow the same order on 
 | Key | Sector | Purpose |
 | --- | --- | --- |
 | 1 | TOOLS | Measurements and calculations |
-| 2 | WPT, TRACK, MARK or EDIT | Actions specific to the selected object |
+| 2 | WPT, TRACK or EDIT | Actions specific to the selected object |
 | 3 | VIEW | Visibility, vectors and history |
 | 4 | INFO | Inspect the selection |
 | 5 | NAV | Center and navigation commands |
@@ -57,6 +57,8 @@ An amber flask marks a preview. You can inspect fields and enter draft values. C
 
 The two-finger ruler, route editor, route rehearsal and GPX export remain available. The previews do not replay recorded tracks.
 
+On local and received contacts, **TRACK → FOCUS** is always second and **TRACK → HIDE** third. The first action opens classification for local tracks or details for received tracks. The ownship menu offers **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
+
 ### Static waypoints
 
 Hold an empty spot on the map, then choose **WPT → NEW**. The point is created at the pressed location and selected. You can also use `WPT <latitude>, <longitude> [name]` in the [Scratchpad](./05-scratchpad-guide.md#create-a-local-waypoint).
@@ -66,6 +68,10 @@ Tap a point to open its radial menu. Choose **INFO** for details or **NAV → CE
 On local points, **WPT → EDIT** changes the name and decimal-degree coordinates, **MOVE** places the point at the next empty spot you tap, and **DELETE** asks for confirmation. Use **Cancel move** or Escape to leave move mode. You can pan and zoom before placing the point. Local edits retain the point's identity and are saved in the browser when storage is available. Received points remain read-only. **WPT → NEW HERE** creates a separate local point at the same coordinates.
 
 ## Simulation
+
+Open **NAV → SIM**. Set heading, speed and turn rate together. The three shortcuts change the draft heading by −90°, +90° or +180°. **Apply All** commits the targets and ends continuous turning. **Cancel** clears uncommitted edits. Left and right turn immediately at the applied rate. **Hold HDG** ends the turn at the current heading. It does not apply pending edits or cancel route guidance.
+
+**Interop** opens the live system view in Sigma-Sensors. It shows current signals, interrupted links and inactive functions. Load both apps once online before using them offline. FakeMS sends the simulated aircraft state to Sigma-Sensors. Flight controls stay in FakeMS. A paired Dev link uses Cloudflare. GPS and marks need separate consent in REAL. External AIS sharing stays local.
 
 Hold a map location and release over **WPT → ADD TO ROUTE**. This creates a local point and appends it to the selected route. With no route selected it starts a new one. On an existing local point, **WPT → ADD TO ROUTE** reuses its identity. The keyboard alternative is Shift+F10 at map center, then Tab and Enter. Escape cancels this keyboard menu. Received points remain read-only.
 

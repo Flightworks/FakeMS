@@ -179,7 +179,16 @@ test('ownship tap, hold, ghost clearance and handover to a constant turn', async
   await page.goto(url);
   await expect(status).toContainText('48.39000');
   const menu = page.getByRole('group', {name:'GPS', exact:true});
+  const detailCount = await status.locator('.flight-data').count();
   await marker.tap();
+  await expect(menu).toBeVisible();
+  await expect(status.locator('.flight-data')).toHaveCount(detailCount);
+  for (const label of ['VIEW', 'DET']) {
+    const sector = menu.getByText(label, {exact:true}).locator('..');
+    await expect(sector).toBeVisible();
+    const box = await sector.boundingBox();
+    await page.touchscreen.tap(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
+  }
   await expect(status.locator('.flight-data')).toHaveCount(0);
   await expect(menu).toHaveCount(0);
   const cdp = await page.context().newCDPSession(page);
