@@ -63,7 +63,7 @@ describe('TopSystemBar Component', () => {
     const setOwnship = vi.fn();
     const props = {...mockProps, navMode: NavMode.SIM, navOpen: true, setOwnship};
     const ownship = {...props.ownship, targetHeading: 15, targetSpeed: 120, turnRate: 3, continuousTurn: 'R' as const};
-    const {rerender} = render(<TopSystemBar {...props} ownship={ownship} />);
+    const {rerender} = render(<TopSystemBar {...props} ownship={ownship} />, { wrapper: MissionPreviews });
     const [heading, speed, rate] = screen.getAllByRole('spinbutton');
     const button = (name: string) => screen.getByRole('button', {name});
     const apply = button('Apply All');
@@ -86,7 +86,7 @@ describe('TopSystemBar Component', () => {
   it('cancels drafts and captures the current heading immediately without changing speed', () => {
     const setOwnship = vi.fn();
     const ownship = {...mockProps.ownship, heading: 359.9, targetHeading: 359.9, targetSpeed: 120, continuousTurn: 'L' as const};
-    render(<TopSystemBar {...mockProps} navOpen navMode={NavMode.SIM} ownship={ownship} setOwnship={setOwnship} />);
+    render(<TopSystemBar {...mockProps} navOpen navMode={NavMode.SIM} ownship={ownship} setOwnship={setOwnship} />, { wrapper: MissionPreviews });
     const [heading, speed] = screen.getAllByRole('spinbutton');
     expect(heading).toHaveValue(0);
     fireEvent.change(heading, {target: {value:'360'}});
