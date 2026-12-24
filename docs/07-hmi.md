@@ -21,7 +21,7 @@ These are local, changeable contracts. FakeMS consumes the 39ccc13 archive set w
 | Route stops | ReorderableList takes ordered IDs, labelFor, row renderer, onMove and onRemove. Only for explicit manual order. Distinct in-memory keys for repeated visits. Drag, arrows and raise/lower buttons. Host validates and saves the sequence. |
 | GPS, exchange, recorder, confirmations | SigmaStatus, action groups and Feedback. Preserve critical storage failures above transient messages, confirmation for delete/clear, local errors and pending command status. Applied requires an authoritative state change. Unknown allows no inference of success. |
 
-FakeMS keeps labels, QAK/PW placement, themes, action catalogues, domain validations, persistence, route semantics, selection and sources. Scratchpad stays in sigma-command. Projection and geographic overlays belong to sigma-map. Retain the shared 44 px Pie Menu cancel target in UI 0.2.3. The older 40 px observation predates this archive.
+FakeMS keeps labels, QAK/PW placement, themes, action catalogues, domain validations, persistence, route semantics, selection and sources. Scratchpad stays in sigma-command. Projection and geographic overlays belong to sigma-map. Retain the shared 44 px Pie Menu cancel target in UI 0.2.4. The older 40 px observation predates this archive.
 
 ## Review criteria
 
@@ -78,15 +78,8 @@ The first acceptance criterion is that a practiced gesture has the same effect w
 
 In the first version, the SDK distributed three received-track actions over the arc reserved for four local-track actions. This moved HIDE into the second keyboard position. Dropping WPT on ownship also rotated the two remaining primary actions by 25 degrees and removed NEW HERE.
 
-| On the review branch | First | Second | Third | Fourth |
-| --- | --- | --- | --- | --- |
-| Empty map or ownship | INFO | WPT | VIEW | |
-| Track | INFO | TRACK | NAV | |
-| TRACK on a local exercise contact | CLASSIFY | FOCUS | HIDE | ADD TO ROUTE |
-| TRACK on a received contact | DETAILS | FOCUS | HIDE | ADD TO ROUTE |
+The mission fan preserves six angular slots. Use TOOLS (1), WPT or EDIT (2), VIEW (3), INFO (4), NAV (5) and PLAN (6). A contact has no second sector. A waypoint has no VIEW. Hidden sectors have no hit target or shortcut.
 
-DETAILS deliberately duplicates INFO. This preserves the other three angles without assigning a write action to a received AIS measurement. An ownship hold can create a waypoint with NEW HERE in simulation or with a fresh device position. An expired position shows WAIT GPS. Pressing Shift+F10 inside a menu keeps a single target for keyboard input.
-
-The VIEW ring reserves the fifth slot. It reads **0 HIDDEN** when there are no eligible tracks. It offers **UNHIDE** when at least one hidden contact still exists in the active layer. Expired and withdrawn contacts cannot block recovery. On the first version, adding the fifth sector changed the sweep from 30 to 24 degrees. DET shifted by 21 degrees. A tap at (591, 271) in the centered menu on a 1024 × 768 tablet then restored a contact. The regression test compares all four positions and repeats the tap after hiding a contact.
+Use INFO for identity and details, NAV for focus, VIEW for hide and PLAN for route addition. On the empty map, VIEW reserves the fourth slot for UNHIDE while a recoverable track exists. Check the positions of AIS, VECTORS and DET before and after hiding a track. On ownship, WPT offers NEW HERE with a valid position.
 
 For a tablet check, alternate a local contact and a received contact. Focus each, drag to HIDE, restore in reverse order and repeat near each map edge. Hold ownship, open WPT and cancel. Check the first action after an interruption. Record wrong selections, corrections and time to recover. Any unintended hide, route addition or guidance change calls for further review. Repeat with representative gloves and motion before accepting the layout.

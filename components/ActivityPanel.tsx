@@ -1,3 +1,4 @@
+import { PreviewButton } from './MissionPreview';
 import {ControlPanel} from '../hmi/ui/Layout';
 import { Collection } from '../hmi/ui/Collection';
 import { useState } from 'react';
@@ -53,6 +54,7 @@ export function ActivityPanel({ track, elapsed, mode, ready, onClose, onStart, o
     </div>
     <div className="flex flex-wrap gap-2">
       <SigmaButton onClick={onMark} disabled={!ready}><MapPin size={16} />Mark position</SigmaButton>
+      <PreviewButton screen="mission" />
       {mode === NavMode.SIM && <SigmaButton disabled={phase === 'recording'} onClick={onRoutes}>Routes</SigmaButton>}
     </div>
     <h3 className="mt-4 mb-2 mission-kicker">Saved waypoints · {points.length}</h3>

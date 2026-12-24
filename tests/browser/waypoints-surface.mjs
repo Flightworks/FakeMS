@@ -90,7 +90,7 @@ function menuChooser(menu, tap) {
 }
 
 async function sectorOffsets(menu) {
-  const sectors = await Promise.all(['INFO', 'WPT', /^(VIEW|NAV)$/].map(label =>
+  const sectors = await Promise.all(['TOOLS', 'WPT', 'INFO', 'NAV', 'PLAN'].map(label =>
     menu.getByText(label, { exact: true }).locator('..').boundingBox()));
   return sectors.map(({ x, y }) => [Math.round(x - sectors[0].x), Math.round(y - sectors[0].y)]);
 }
@@ -123,6 +123,7 @@ test('desktop waypoint lifecycle keeps identity, validates coordinates and persi
   const menu = page.getByRole('group', { name: await generated.getByText(/^WP-/).innerText(), exact: true });
   await expect(menu).toBeVisible();
   await expect(panel).toBeHidden();
+  await expect(menu.getByText('VIEW')).toHaveCount(0);
   assert.deepEqual(await sectorOffsets(menu), mapSectorOffsets);
   const chooseWaypoint = menuChooser(menu, (x, y) => page.mouse.click(x, y));
   await chooseWaypoint('WPT');
@@ -316,6 +317,15 @@ test('synthetic surface symbology stays legible across phone, tablet and desktop
       const neutral = mapMarker(page, 'surface-201');
       if (hasTouch) await neutral.tap();
       else await neutral.click();
+      if (width === 390) {
+        const close = page.getByRole('button', { name: 'Close actions' });
+        const hit = await close.boundingBox();
+        const box = await neutral.boundingBox();
+        const separation = Math.hypot(hit.x + hit.width / 2 - box.x - box.width / 2,
+          hit.y + hit.height / 2 - box.y - box.height / 2);
+        assert.ok(separation < 6 || separation >= 200, 'the clamped fan leaves the selected symbol visible');
+        if (captureDirectory) await page.screenshot({ path: join(captureDirectory, 'edge-contact.png') });
+      }
       await menuChooser(page.getByRole('group', { name: 'SIM 201' }), hasTouch
         ? (x, y) => page.touchscreen.tap(Math.round(x), Math.round(y))
         : (x, y) => page.mouse.click(x, y))('INFO');
@@ -472,8 +482,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await contact.click();
   const menu = page.getByRole('group', { name: 'SIM 201', exact: true });
   const choose = menuChooser(menu, (x, y) => page.mouse.click(x, y));
-  await choose('TRACK');
-  await choose('CLASSIFY');
+  await choose('INFO');
   const inspector = page.getByRole('region', { name: 'Surface track 201' });
   await inspector.getByLabel('Classification').selectOption('suspect');
   await expect(inspector).toContainText('suspect · Simulated');
@@ -482,7 +491,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await expect(direct).toContainText('SIM 201');
   await direct.getByRole('button', { name: 'Cancel Direct-To' }).click();
   await contact.click();
-  await choose('TRACK');
+  await choose('NAV');
   await choose('FOCUS');
   const nav = page.getByRole('button', { name: /NAV Focus SIM 201/ });
   await expect(nav).toBeVisible();
@@ -496,7 +505,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await page.mouse.up();
   await expect(page.getByTitle('Recenter Map on Ownship')).toBeVisible();
   await contact.click();
-  await choose('TRACK');
+  await choose('NAV');
   await choose('FOCUS');
   await expect(nav).toBeVisible();
   await markerAt(contact, { x: 640, y: 400 });
@@ -506,7 +515,7 @@ test('local routes, Direct-To and simulated contact focus share the map without 
   await markerAt(mapMarker(page, 'ownship'), { x: 640, y: 400 });
 
   await contact.click();
-  await choose('TRACK');
+  await choose('VIEW');
   await choose('HIDE');
   await expect(contact).toHaveCount(0);
 
@@ -532,14 +541,14 @@ test('pie menu assembles a local mission and rehearsal restores the original map
   const tap = (x, y) => page.mouse.click(x, y);
   const first = { x: 360, y: 430 };
   const choose = await mapMenu(page, first, tap);
-  await choose('WPT');
+  await choose('PLAN');
   await choose('ADD TO ROUTE');
   await expect(page.getByRole('button', { name: /Mission/ })).toContainText('1 stop');
   await runCommand(page, 'ROUTES', 'ROUTES');
   await expect(button('Start rehearsal')).toHaveCount(0);
   await button('Close').click();
   await launch.press('Shift+F10');
-  await menu.getByRole('button', { name: /WPT/ }).press('Enter');
+  await menu.getByRole('button', { name: /PLAN/ }).press('Enter');
   await menu.getByRole('button', { name: 'ADD TO ROUTE' }).press('Enter');
   await expect(page.getByRole('button', { name: /Mission/ })).toContainText('2 stops');
   await runCommand(page, 'ROUTES', 'ROUTES');
@@ -599,7 +608,7 @@ test('object stops and touch reorder persist without publishing a duplicate wayp
   await page.waitForTimeout(500);
   await mapMarker(page,'apt-1').tap();
   const choose=menuChooser(page.getByRole('group',{name:'BASE',exact:true}),(x,y)=>page.touchscreen.tap(Math.round(x),Math.round(y)));
-  await choose('WPT');await choose('ADD TO ROUTE');
+  await choose('PLAN');await choose('ADD TO ROUTE');
   await open();
   for(const id of ['wp-1','en-1','wp-2']){
     await page.getByLabel('Local waypoint or object').selectOption(id);
@@ -635,25 +644,27 @@ test('number shortcuts follow the open ring and restore hidden contacts in rever
   await page.getByRole('button', { name: 'AIS OFF' }).click();
   for (const id of ['surface-201', 'surface-202']) {
     await mapMarker(page, id).click();
-    await expect(menu.getByText('TRACK')).toBeVisible();
+    await expect(menu.getByText('TRACK')).toHaveCount(0);
     await press('Control+2');
     await expect(menu.getByText('HIDE', { exact: true })).toHaveCount(0);
     await press('2');
-    await expect(menu.getByText('HIDE', { exact: true })).toBeVisible();
+    await expect(menu.getByText('HIDE', { exact: true })).toHaveCount(0);
     await press('3');
+    await expect(menu.getByText('HIDE', { exact: true })).toBeVisible();
+    await press('1');
     await expect(mapMarker(page, id)).toHaveCount(0);
   }
   for (const id of ['surface-202', 'surface-201']) {
     await launch.press('Shift+F10');
     await press('3');
     await expect(menu.getByText('UNHIDE')).toBeVisible();
-    await press('5');
+    await press('4');
     await expect(mapMarker(page, id)).toBeVisible();
     if (id === 'surface-202') await expect(mapMarker(page, 'surface-201')).toHaveCount(0);
   }
   await launch.press('Shift+F10');
   await press('3');
-  await expect(menu.getByText('CENTER')).toBeVisible();
+  await expect(menu.getByText('DET')).toBeVisible();
   await expect(menu.getByText('UNHIDE')).toHaveCount(0);
   await press('Escape');
   await launch.press('Shift+F10');
@@ -739,18 +750,87 @@ test('explicit NMEA import replaces the opt-in display fixtures', async t => {
   await expect(page.locator('[data-entity-id^="ais-"]')).toHaveCount(5);
 });
 
-test('TRACK uses the same gestures for exercise and received AIS contacts', async t => {
+test('transparent centre keeps a selected contact visible and dismisses without clearing it', async t => {
+  const page = await openPage(t, { width: 1280, height: 800 }, { hasTouch: true, search: '?nav=sim&tracks=fixtures' });
+  await page.getByRole('button', { name: 'AIS OFF' }).tap();
+  const marker = mapMarker(page, 'surface-201');
+  await marker.tap();
+  const menu = page.getByRole('dialog', { name: 'SIM 201' });
+  const close = menu.getByRole('button', { name: 'Close actions' });
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(close).toHaveCSS('font-size', '0px');
+  const hit = await close.boundingBox();
+  assert.ok(hit.width >= 44 && hit.height >= 44);
+  const x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
+  await markerAt(marker, { x, y });
+  if (captureDirectory) await page.screenshot({ path: join(captureDirectory, "contact-menu.png") });
+  await page.touchscreen.tap(x, y);
+  await expect(menu).toBeHidden();
+  await expect(page.locator('.hook-box')).toContainText('SIM 201');
+  await marker.tap();
+  await menu.getByRole('button', { name: 'TOOLS' }).press('Enter');
+  await menu.getByRole('button', { name: 'CPA/TCPA' }).press('Enter');
+  const motion = page.getByRole('dialog', { name: 'Relative motion' });
+  await expect(motion).toContainText('SIM 201');
+  await expect(motion.getByRole('button', { name: 'Calculate' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(motion).toBeHidden();
+});
+
+test('area search and alert previews never commit changes', async t => {
+  const page = await openPage(t, { width: 390, height: 844 }, { search: '?nav=sim' });
+  const menu = page.getByRole('dialog');
+  const choose = name => menu.getByRole('button', {name, exact: true}).press('Enter');
+  await page.getByRole('group', {name:'Stabilized map'}).press('Shift+F10');
+  await choose('WPT');
+  await choose('AREA');
+  await choose('PLAN');
+  await choose('SEARCH PATTERN');
+  await expect(menu.getByRole('button', {name:'Generate route'})).toBeDisabled();
+  await menu.getByLabel('Pattern').fill('Demo');
+  await choose('Close');
+  await page.getByRole('button', {name:/ALERT PREVIEW/}).click();
+  await expect(menu.getByRole('button', {name:'Acknowledge'})).toBeDisabled();
+  await choose('Close');
+  await expect(generatedWaypoint(page)).toHaveCount(0);
+});
+
+test('a hold on a displayed route opens insertion for the designated leg without appending a stop', async t => {
+  const page = await openPage(t, {width:1280, height:800}, {search:'?nav=sim'});
+  const tap = (x, y) => page.mouse.click(x, y);
+  for (const x of [350, 850]) {
+    const choose = await mapMenu(page, {x, y:x === 350 ? 560 : 640}, tap);
+    await choose('PLAN');
+    await choose('ADD TO ROUTE');
+  }
+  const line = page.locator('path[stroke="#67e8f9"]');
+  await expect(line).toBeVisible();
+  const middle = await line.evaluate(path => {
+    const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+    return {x:point.x, y:point.y};
+  });
+  const choose = await mapMenu(page, middle, tap);
+  await choose('EDIT');
+  await choose('INSERT WPT');
+  const dialog = page.getByRole('dialog', {name:'Insert waypoint'});
+  await expect(dialog).toContainText('Leg 1');
+  await expect(dialog.getByRole('button', {name:'Insert on leg'})).toBeDisabled();
+  await dialog.getByRole('button', {name:'Close'}).click();
+  await expect(page.getByRole('button', {name:/Mission/})).toContainText('2 stops');
+});
+
+test('NAV uses the same gestures for exercise and received AIS contacts', async t => {
   const page = await openPage(t, { width: 1024, height: 768 }, {
     search: '?nav=real&tracks=fixtures', hasTouch: true,
     geolocation: { latitude: 43.116, longitude: 5.955, accuracy: 6 },
   });
   const menu = page.getByRole('dialog');
-  const sectorLayout = () => menu.locator('.sigma-pie-menu__choice').evaluateAll(choices =>
-    choices.slice(3).map(button => [button.innerText.trim(), button.style.left, button.style.top]));
+  const sectorLayout = () => menu.locator('[data-ring="outer"]').evaluateAll(choices =>
+    choices.map(button => [button.innerText.trim(), button.style.left, button.style.top]));
   await expect(page.locator('.gps-readout')).toContainText('43.11600');
   await page.getByRole('button', { name: 'AIS OFF' }).tap();
   await mapMarker(page, 'surface-201').tap();
-  await page.keyboard.press('2');
+  await page.keyboard.press('5');
   await expect(menu.getByText('FOCUS')).toBeVisible();
   const local = await sectorLayout();
   await page.keyboard.press('Escape');
@@ -760,19 +840,27 @@ test('TRACK uses the same gestures for exercise and received AIS contacts', asyn
   await received.tap();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toHaveCount(1);
-  await expect(menu.getByText('TRACK')).toBeVisible();
-  await page.keyboard.press('2');
+  await expect(menu.getByText('TRACK')).toHaveCount(0);
+  await page.keyboard.press('5');
   await expect(menu.getByText('FOCUS')).toBeVisible();
   const external = await sectorLayout();
-  assert.deepEqual(external.slice(1), local.slice(1));
-  assert.equal(external[0][0], 'DETAILS');
+  assert.deepEqual(external, local);
   await expect(menu.getByText('CLASSIFY')).toHaveCount(0);
-  await page.keyboard.press('2');
+  await page.keyboard.press('Escape');
+  await received.tap();
+  await page.keyboard.press('4');
+  const identity = page.getByLabel('Classification · local only');
+  await identity.selectOption('suspect');
+  await expect(identity).toHaveValue('suspect');
+  await page.getByRole('region',{name:/track 227001001/}).getByRole('button',{name:'Close'}).click();
+  await received.tap();
+  await page.keyboard.press('5');
+  await page.keyboard.press('4');
   await expect(page.getByRole('button', { name: /NAV Focus SIM CARGO 01/ })).toBeVisible();
   await expect(received).toBeVisible();
 });
 
-test('ownship hold preserves the three map sectors and the waypoint action', async t => {
+test('ownship hold preserves the six map sectors and the waypoint action', async t => {
   const page = await openPage(t, { width: 1024, height: 768 }, { search: '?nav=sim', hasTouch: true });
   const menu = page.getByRole('dialog');
   await page.getByRole('group', { name: 'Stabilized map' }).press('Shift+F10');
@@ -780,6 +868,7 @@ test('ownship hold preserves the three map sectors and the waypoint action', asy
   await page.keyboard.press('Escape');
   await page.touchscreen.tap(512, 384);
   await expect(menu.getByText('WPT', { exact: true })).toBeVisible();
+  await expect(menu.getByText('VIEW')).toBeVisible();
   assert.deepEqual(await sectorOffsets(menu), reference);
   await page.keyboard.press("Escape");
   const cdp = await page.context().newCDPSession(page);
@@ -787,6 +876,7 @@ test('ownship hold preserves the three map sectors and the waypoint action', asy
   await expect(menu).toBeVisible();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(menu.getByText('WPT', { exact: true })).toBeVisible();
+  await expect(menu.getByText('VIEW')).toBeVisible();
   assert.deepEqual(await sectorOffsets(menu), reference);
   await page.keyboard.press('2');
   await expect(menu.getByText('NEW HERE')).toBeVisible();
@@ -808,22 +898,70 @@ test('hiding a track cannot turn the DET gesture into UNHIDE', async t => {
   const openView = async () => {
     await launch.press('Shift+F10');
     await tap('VIEW');
-    return Promise.all(['CENTER', 'HIDE AIS', 'VECTORS', 'DET'].map(sector));
+    return Promise.all(['HIDE AIS', 'VECTORS', 'DET'].map(sector));
   };
   await page.getByRole('button', { name: 'AIS OFF' }).tap();
   const before = await openView();
-  await expect(menu.getByText('0 HIDDEN')).toBeVisible();
+  await expect(menu.getByText('0 HIDDEN')).toHaveCount(0);
   await page.keyboard.press('Escape');
   const track = mapMarker(page, 'surface-201');
   await track.tap();
-  await tap('TRACK');
+  await tap('VIEW');
   await tap('HIDE');
   await expect(track).toHaveCount(0);
   assert.deepEqual(await openView(), before);
-  await page.touchscreen.tap(...before[3]);
+  await page.touchscreen.tap(...before[2]);
   await expect(menu).toHaveCount(0);
   await expect(track).toHaveCount(0);
   await openView();
   await tap('UNHIDE');
   await expect(track).toBeVisible();
+});
+
+test('local drawings keep geometry across reload and support AIRPLAN, undo and delete', async t => {
+  const page = await openPage(t,{width:1280,height:800},{search:'?nav=sim',hasTouch:true});
+  const menu=page.getByRole('dialog');
+  const open=async (sector,action)=>{
+    await page.getByRole('group',{name:'Stabilized map'}).press('Shift+F10');
+    for(const name of [sector,action]) await menu.getByRole('button',{name,exact:true}).press('Enter');
+  };
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await open('WPT','LINE');
+  await page.getByLabel('Drawing name').fill('Boundary');
+  await expect(button('Save drawing')).toBeDisabled();
+  await page.touchscreen.tap(460,550);
+  await expect(button('Save drawing')).toBeEnabled();
+  await button('Undo').tap();
+  await expect(button('Save drawing')).toBeDisabled();
+  await page.touchscreen.tap(460,550);
+  await page.touchscreen.tap(720,610);
+  await page.getByLabel('Use as').selectOption('area');
+  await button('Save drawing').tap();
+  await expect(page.getByText('Boundary',{exact:true})).toBeVisible();
+  await open('WPT','CIRCLE');
+  await page.touchscreen.tap(480,600);
+  await expect(page.getByLabel('Radius · NM')).not.toHaveValue('');
+  await page.getByLabel('Radius · NM').fill('10');
+  await page.getByLabel('Drawing name').fill('Bravo');
+  await page.getByLabel('Use as').selectOption('airplan');
+  await button('Save drawing').tap();
+  await page.reload();
+  await expect(page.getByText('AIRPLAN · Bravo · IN')).toBeVisible();
+  await open('PLAN','DRAWINGS');
+  await button('Boundary').tap();
+  await expect(page.getByRole('status').filter({hasText:'3 points'})).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await button('Delete').tap();
+  await expect(page.getByText('Boundary',{exact:true})).toHaveCount(0);
+});
+
+test('air track INFO edits identity and refreshes the symbol', async t => {
+  const page=await openPage(t,{width:1280,height:800},{search:'?nav=sim'});
+  const marker=mapMarker(page,'en-1');
+  await marker.press('Enter');
+  const identity=page.getByLabel('Classification');
+  await identity.selectOption('friend');
+  await expect(identity).toHaveValue('friend');
+  await expect(marker.locator('svg[role=img]')).toHaveAttribute('aria-label',/friend/i);
+  await expect(marker).toContainText('RADAR 1');
 });

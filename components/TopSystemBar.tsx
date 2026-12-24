@@ -1,3 +1,4 @@
+import { PreviewButton, usePreview } from "./MissionPreview";
 import { Toolbox } from '../hmi/ui/Toolbox';
 import { TouchKey, InputField, Segments, KeyGroup } from '../hmi/ui/Controls';
 import React, { useEffect, useState } from 'react';
@@ -188,6 +189,7 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
         {aisControls}
       </section>}
       </div>
+      <PreviewButton screen="endurance" />
     </Toolbox>
   );
 };
@@ -197,6 +199,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
   mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
   aisLive, aisConnecting, aisPaused, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
+  const preview = usePreview();
   const aisStatus = aisError ? 'FAIL' : aisConnecting ? '…' : aisLive ? `LIVE ${aisTrackCount}`
     : aisPaused ? `PAUSED ${aisTrackCount}` : aisTrackCount ? `NMEA ${aisTrackCount}` : 'ON';
   return <div className="system-bar">
@@ -214,6 +217,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
           aria-pressed={layers.ais} title={aisError || aisStatus}
           data-tone={aisError ? 'amber' : layers.ais ? 'green' : 'neutral'} onClick={() => toggleLayer('ais')} />
       </>}
+      <TouchKey label="ALERT" subLabel="PREVIEW" format="wide" className="pw" data-tone="neutral" onClick={() => preview("alerts")} />
     </KeyGroup>
     {navOpen && <div className="nav-tools">
       <NavigationTools aisControls={aisControls} onZone={onZone} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />

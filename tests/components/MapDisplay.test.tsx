@@ -1,3 +1,4 @@
+import { MissionPreviews } from '../../components/MissionPreview';
 import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -108,6 +109,8 @@ describe('MapDisplay Component', () => {
     entities: mockEntities,
     waypoints: [],
     onCreateWaypoint: vi.fn(),
+    onDraw: vi.fn(),
+    onOpenRoutes: vi.fn(),
     onToggleSurfaceTracks: vi.fn(),
     onPlaceSurfaceTracks: vi.fn(),
     onInspectPosition: vi.fn(),
@@ -141,7 +144,7 @@ describe('MapDisplay Component', () => {
   };
 
   it('renders entities on the map', () => {
-    render(<MapDisplay {...defaultProps} />);
+    render(<MapDisplay {...defaultProps} />, { wrapper: MissionPreviews });
 
     // Test that the entity labels (or icons depending on rendering logic) are visible
     // Wait, the icons render the text. Let's look at the component...
@@ -156,7 +159,7 @@ describe('MapDisplay Component', () => {
   });
 
   it('renders the ownship on the map', () => {
-    render(<MapDisplay {...defaultProps} />);
+    render(<MapDisplay {...defaultProps} />, { wrapper: MissionPreviews });
 
     // Check if at least one marker is rendered, MapDisplay does not have a testid for ownship
     const markers = document.querySelectorAll('.custom-entity-icon');
@@ -175,7 +178,7 @@ describe('MapDisplay Component', () => {
         }
     };
 
-    render(<MapDisplay {...propsWithDisabledSystems} />);
+    render(<MapDisplay {...propsWithDisabledSystems} />, { wrapper: MissionPreviews });
 
     // The entities shouldn't be visible or their count should be reduced
     // Actually, looking at MapDisplay, "FRIENDLY" uses ADSB, "HOSTILE" uses RADAR

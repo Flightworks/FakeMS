@@ -265,3 +265,37 @@
   fill:white; stroke:#07111d; paint-order:stroke fill; stroke-linejoin:round;
   font-family:var(--sigma-mono);font-weight:700;
 }
+
+.mission-preview {
+  margin: auto;
+  width: min(25rem, 94vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid #455e70;
+  border-radius: var(--sigma-radius);
+  background: #0c1926;
+  color: #ebf4ff;
+  touch-action: pan-y;
+}
+.mission-preview::backdrop { background: #02061799; }
+@media(max-width: 540px) {
+  .permanent-widgets .system-clock { display: none; }
+  .permanent-widgets .pw.touch-key { min-width: 0; width: calc((100vw - 36px) / 5); }
+  .permanent-widgets .pw.touch-key .sigma-quick-action__sublabel { font-size: .64rem; }
+}
+
+/* Keep the SDK's central dismiss target and keyboard focus, expose the map symbol. */
+[data-symbol-menu] .sigma-pie-menu__cancel {
+  background: transparent;
+  color: transparent;
+  border: 0;
+  box-shadow: none;
+  font-size: 0;
+}
+[data-symbol-menu] .sigma-pie-menu__cancel:focus-visible {
+  outline: 2px solid var(--sigma-focus);
+}
+.sigma-pie-menu__choice:has(.lucide-flask-conical) {
+  color: #ffce75;
+}

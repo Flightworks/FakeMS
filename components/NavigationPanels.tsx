@@ -1,3 +1,4 @@
+import { PreviewButton } from './MissionPreview';
 import { Toolbox } from '../hmi/ui/Toolbox';
 import { useEffect, useState } from 'react';
 import { SigmaButton, SigmaSelect, SigmaTextField } from '@flightworks/sigma-ui';
@@ -6,9 +7,8 @@ import { PositionFields } from './InfoPanels';
 
 const classifications: SurfaceClassification[] = ['friend', 'neutral', 'hostile', 'suspect', 'unknown'];
 
-export function ContactPanel({ track, classifying, aisNote, onNote, editablePeer, pending, feedback, onDetails, onClassify, onFocus, onAdd, onDirectTo, onHide, onClose }: {
+export function ContactPanel({ track, aisNote, onNote, editablePeer, pending, feedback, onDetails, onClassify, onFocus, onAdd, onDirectTo, onHide, onClose }: {
   track: SurfaceTrack;
-  classifying: boolean;
   aisNote?: string;
   onNote?: (note:string,expected:string)=>void;
   editablePeer?: boolean;
@@ -44,20 +44,31 @@ export function ContactPanel({ track, classifying, aisNote, onNote, editablePeer
       </p>
       <p className="mb-3 text-sm text-slate-300">{aisNote!==undefined?'Received':'Fixture age'} {age === null ? 'unavailable' : `${age} s`}</p>
       {feedback && <p role="status">{feedback}</p>}
-      {((classifying && !track.received) || editablePeer) && <SigmaSelect disabled={editablePeer && pending} label="Classification" value={track.classification} onChange={event => {
-        const value = classifications.find(item => item === event.target.value);
-        if (value) onClassify(value);
-      }}>
-        {classifications.map(value => <option key={value} value={value}>{value}</option>)}
-      </SigmaSelect>}
+      {(!track.received || editablePeer || aisNote !== undefined) &&
+        <IdentitySelect value={track.classification} disabled={editablePeer && pending}
+          localOnly={aisNote !== undefined} onChange={onClassify} />}
       <div className="mt-2 flex flex-wrap gap-2">
         {onDetails && <SigmaButton onClick={onDetails}>Show in Sensors</SigmaButton>}
         <SigmaButton onClick={onFocus}>Focus</SigmaButton>
         <SigmaButton onClick={onAdd}>Add to route</SigmaButton>
         <SigmaButton onClick={onDirectTo}>Direct-To</SigmaButton>
         <SigmaButton onClick={onHide}>Hide track</SigmaButton>
+        <PreviewButton screen="associate" subject={track.label} />
 
       </div>
     </Toolbox>
   );
+}
+
+export function IdentitySelect({value, disabled, localOnly, onChange}: {
+  value: SurfaceClassification; disabled?: boolean; localOnly?: boolean;
+  onChange: (value: SurfaceClassification) => void;
+}) {
+  return <SigmaSelect disabled={disabled} label={localOnly ? 'Classification · local only' : 'Classification'}
+    value={value} onChange={event => {
+      const next = classifications.find(item => item === event.target.value);
+      if (next) onChange(next);
+    }}>
+    {classifications.map(item => <option key={item} value={item}>{item}</option>)}
+  </SigmaSelect>;
 }
