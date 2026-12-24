@@ -26,14 +26,14 @@ The blue dot is the device fix. The circle shows reported horizontal accuracy. T
 
 Tap or hold ownship to open the Pie Menu. Select **VIEW → DET** to toggle the detail line. In the paired build, select **WPT → AZ/DIST** to open the Sensors point editor. Tap a contact or waypoint to select it and open its menu. One tap outside closes the menu and retains the selection in the lower right. Tap that box to inspect or tap the empty map again to deselect.
 
-Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **TRACK → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
+Hold a map location or tap a waypoint. Tap a sector or slide to an action and release. On tracks and bases, the **NAV** sector includes **DIRECT-TO**. Press Shift+F10 to open the map-center menu with the keyboard. Use Tab and Enter or the numbers 1–9 to select an action in the open ring. Escape cancels. **VIEW → HIDE** hides one contact. **VIEW → UNHIDE** on empty map space restores the last hidden contact.
 
-The mission fan uses six stable positions. Number keys follow the same order on every object.
+The mission fan uses six stable positions. Empty positions are omitted. The other angles and shortcuts stay fixed.
 
 | Key | Sector | Purpose |
 | --- | --- | --- |
 | 1 | TOOLS | Measurements and calculations |
-| 2 | WPT, TRACK or EDIT | Actions specific to the selected object |
+| 2 | WPT or EDIT | Actions specific to the selected object |
 | 3 | VIEW | Visibility, vectors and history |
 | 4 | INFO | Inspect the selection |
 | 5 | NAV | Center and navigation commands |
@@ -41,23 +41,29 @@ The mission fan uses six stable positions. Number keys follow the same order on 
 
 Tap the transparent centre over a symbol to dismiss the menu and keep the selection. On a crowded edge, a dashed line connects the offset menu to its opening position. The fan stays still during a gesture. Rehearsal keeps its compact playback menu.
 
+### Local drawings
+
+Hold the map at the first vertex or centre. Choose **WPT → LINE** and tap successive vertices, or **WPT → CIRCLE** and tap the rim or enter a radius in NM. Use **Undo** to revise points. **Use as** can close a polyline as an area or designate a polygon or circle as AIRPLAN. Choose **Save drawing**. Use **PLAN → DRAWINGS** on empty map space to edit or delete a saved drawing. Escape discards edits.
+
+Local AIRPLAN labels report ownship IN or OUT, or WAIT GPS without a fresh fix. Drawings stay in this browser, separately for SIM and REAL. **NAV → Zone** remains the paired SIM workflow for sharing rectangles with Sensors.
+
 ### Mission interface previews
 
 An amber flask marks a preview. You can inspect fields and enter draft values. Closing the dialog discards them. Disabled controls cannot save, calculate, generate a route, associate observations or acknowledge an alert. A dash means that a result is unavailable.
 
 | Entry | Preview |
 | --- | --- |
-| Hold clear map → WPT → LINE, CIRCLE or AREA | Geometry entry. AREA opens a separate preview fan with EDIT → BOUNDARY and PLAN → SEARCH PATTERN. |
+| Hold clear map → WPT → AREA | AREA opens a separate preview fan with INFO and PLAN → SEARCH PATTERN. |
 | Hold the cyan route line → EDIT → INSERT WPT | Insertion on the nearest displayed leg. PLAN → COMPARE opens plan comparison. |
 | TOOLS → XTK / ETA or ENDURANCE | Route progress and estimated endurance. NAV settings also expose endurance. |
-| Track → VIEW → HISTORY, TOOLS → CPA/TCPA or TRACK → ASSOCIATE | Track history, relative motion and association. Surface track details also expose association. |
+| Track → VIEW → HISTORY, TOOLS → CPA/TCPA or INFO → Track association | Track history, relative motion and association. Surface track details also expose association. |
 | Mission → Mission planning or PLAN → TASK | Objective, phase and task |
 | Routes → Compare plans | Route comparison |
 | ALERT PREVIEW | Alert centre and acknowledgement layout |
 
 The two-finger ruler, route editor, route rehearsal and GPX export remain available. The previews do not replay recorded tracks.
 
-On local and received contacts, **TRACK → FOCUS** is always second and **TRACK → HIDE** third. The first action opens classification for local tracks or details for received tracks. The ownship menu offers **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
+On contacts use **NAV → FOCUS**, **VIEW → HIDE** and **INFO → Classification**. External AIS identity is a temporary local annotation. The source MMSI and incoming reports stay intact. A Sensors exercise contact requires its owner to accept the change. Other received contacts remain read-only. The ownship menu offers **WPT → NEW HERE** with a valid position. See the [touch review](07-hmi.md#pie-menu-review-after-53).
 
 ### Static waypoints
 
@@ -73,7 +79,7 @@ Open **NAV → SIM**. Set heading, speed and turn rate together. The three short
 
 **Interop** opens the live system view in Sigma-Sensors. It shows current signals, interrupted links and inactive functions. Load both apps once online before using them offline. FakeMS sends the simulated aircraft state to Sigma-Sensors. Flight controls stay in FakeMS. A paired Dev link uses Cloudflare. GPS and marks need separate consent in REAL. External AIS sharing stays local.
 
-Hold a map location and release over **WPT → ADD TO ROUTE**. This creates a local point and appends it to the selected route. With no route selected it starts a new one. On an existing local point, **WPT → ADD TO ROUTE** reuses its identity. The keyboard alternative is Shift+F10 at map center, then Tab and Enter. Escape cancels this keyboard menu. Received points remain read-only.
+Hold a map location and release over **PLAN → ADD TO ROUTE**. This creates a local point and appends it to the selected route. With no route selected it starts a new one. On an existing local point, **PLAN → ADD TO ROUTE** reuses its identity. The keyboard alternative is Shift+F10 at map center, then Tab and Enter. Escape cancels this keyboard menu. Received points remain read-only.
 
 Open **ROUTES** from the Quick Access Keys to review. A valid plan has at least two resolved stops with movement between each pair. A return to a previous stop is valid. The map shows the first visit number for repeated stops. The editor shows every visit. **Use sample route** is available with **None** selected. It creates the three synthetic WEST, NORTH and EAST waypoints once and reuses local edits.
 
@@ -81,7 +87,7 @@ Open **ROUTES** from the Quick Access Keys to review. A valid plan has at least 
 
 ### Routes and Direct-To
 
-Open the left QAK menu and select **ROUTES**. Use **New** to start a route and the pencil to rename it. Add a waypoint, a base or a track from the selector or use **ADD TO ROUTE** in the WPT or TRACK menu. Bases and tracks contribute a fixed position captured at the time of addition. These positions stay inside the route. A received waypoint is a reference and becomes unavailable when withdrawn.
+Open the left QAK menu and select **ROUTES**. Use **New** to start a route and the pencil to rename it. Add a waypoint, a base or a track from the selector or use **ADD TO ROUTE** in the PLAN menu. Bases and tracks contribute a fixed position captured at the time of addition. These positions stay inside the route. A received waypoint is a reference and becomes unavailable when withdrawn.
 
 Drag the grip at the left of a stop and release it in the new slot. Keep it near the panel edge to scroll. With a keyboard, focus the grip and use the arrow keys up or down. **×** removes a stop from this route. Deleting a route requires confirmation. Routes are saved in this browser by waypoint identifier. Deleting a local waypoint removes its route references.
 

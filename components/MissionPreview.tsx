@@ -13,8 +13,6 @@ const screens = {
   history: ['Track history', 'Show trail', ['History · min'], ['First fix · UTC', 'Last fix · UTC']],
   motion: ['Relative motion', 'Calculate', [], ['CPA · NM', 'TCPA · min', 'Relative course · °T', 'Relative speed · kt']],
   associate: ['Track association', 'Associate', ['Other observation ID'], ['Source', 'Observation time · UTC']],
-  line: ['Draw line', 'Create line', ['Name', 'End latitude · °', 'End longitude · °']],
-  circle: ['Draw circle', 'Create circle', ['Name', 'Radius · NM']],
   area: ['Mission area', 'Save boundary', ['Area name', 'Vertices · lat/lon °'], ['Area · NM²', 'Perimeter · NM']],
   search: ['Search pattern', 'Generate route', ['Pattern', 'Spacing · NM', 'Orientation · °T'], ['Coverage · %', 'Duration · min']],
   measure: ['Measure from here', 'Measure', ['End latitude · °', 'End longitude · °'], ['Distance · NM', 'Bearing · °T']],

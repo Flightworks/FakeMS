@@ -56,12 +56,13 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   fresh?: boolean;
   gpsFix?: Fix | null;
   trail?: Position[][];
+  onDraw: (kind:'line'|'circle', point:Position)=>void;
+  onOpenDrawings?: ()=>void;
   zoneLayer?: React.ReactNode;
   onMapStatus?: (value: string) => void;
   centerMenuOpen?: boolean;
   onCloseCenterMenu?: () => void;
   onOpenRoutes: () => void;
-  onMarkPosition?: () => void;
   onAddStop?: (position: Position, waypointId?: string) => void;
   routeLabels?: ReadonlyMap<string, string>;
   rehearsal?: ReturnType<typeof sampleMission>;
@@ -73,7 +74,7 @@ interface MapDisplayProps extends Omit<StabilizedMapProps, 'ownship' | 'gestureS
   onInspectPosition: (position: Position) => void;
   onWaypointAction: (id: string, action: WaypointAction) => void;
   onDirectTo?: (id: string, tactical?: boolean) => void;
-  onContactAction?: (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => void;
+  onContactAction?: (id: string, action: 'focus' | 'hide' | 'unhide') => void;
   lastHiddenId?: string;
   fixes?: LocalWaypoint[];
   routeSegments?: Position[][];
@@ -126,16 +127,16 @@ function consumeMenuClick(event: React.PointerEvent) {
   window.setTimeout(clear, 600);
 }
 
-// The SDK lays out a fan in array order. Never filter or reorder the six parent slots.
+// Hidden slots retain their angle and shortcut without a visible or selectable wedge.
 function missionSectors(info: PieMenuOption, nav: PieMenuOption[], plan: PieMenuOption[], tools: PieMenuOption[],
   editLabel: string, edit: PieMenuOption[], display: PieMenuOption[]): PieMenuOption[] {
   return [
-    { label: 'TOOLS', icon: RulerIcon, subOptions: tools },
-    { label: editLabel, icon: Pencil, subOptions: edit },
-    { label: 'VIEW', icon: Eye, subOptions: display },
+    { label: 'TOOLS', icon: RulerIcon, subOptions: tools, hidden: !tools.length },
+    { label: editLabel, icon: Pencil, subOptions: edit, hidden: !edit.length },
+    { label: 'VIEW', icon: Eye, subOptions: display, hidden: !display.length },
     info,
-    { label: 'NAV', icon: Crosshair, subOptions: nav },
-    { label: 'PLAN', icon: Route, subOptions: plan },
+    { label: 'NAV', icon: Crosshair, subOptions: nav, hidden: !nav.length },
+    { label: 'PLAN', icon: Route, subOptions: plan, hidden: !plan.length },
   ];
 }
 
@@ -169,9 +170,9 @@ function MapPieMenu({ hook, markerId, ...props }: PieMenuProps & { hook?: () => 
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
     if (!(event.target instanceof HTMLButtonElement)) return;
-    const choices = event.currentTarget.querySelectorAll<HTMLButtonElement>('button.sigma-pie-menu__choice');
-    const offset = choices.length > props.options.length ? props.options.length : 0;
-    const target = choices[offset + Number(event.key) - 1];
+    const ring = event.currentTarget.querySelector('[data-ring="outer"]') ? 'outer' : 'inner';
+    const target = event.currentTarget.querySelector<HTMLButtonElement>(
+      `button[data-ring="${ring}"][data-slot="${Number(event.key) - 1}"]`);
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
@@ -286,10 +287,10 @@ function SurfaceTrackMarker({ track, rotation, selected, events, showVector, amp
 }
 
 export const MapDisplay: React.FC<MapDisplayProps> = ({
-  zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
+  onDraw, onOpenDrawings, zoneLayer, ownship, origin, entities, waypoints, onCreateWaypoint, onPlaceWaypoint, onToggleSurfaceTracks,
   onPlaceSurfaceTracks, onInspectPosition, onWaypointAction,
   onHook, onOwnshipPoint, real, streets, gpsFix, fresh, trail = [], onMapStatus = ignoreStatus,
-  centerMenuOpen, onCloseCenterMenu, onOpenRoutes, onMarkPosition, onAddStop, routeLabels, rehearsal, playbackOptions,
+  centerMenuOpen, onCloseCenterMenu, onOpenRoutes, onAddStop, routeLabels, rehearsal, playbackOptions,
   onDirectTo, onContactAction, fixes = [], routeSegments = [], guidancePosition,
   systems, selectedEntityId, gestureSettings, setGestureSettings, onSelectEntity, lastHiddenId, ...view
 }) => {
@@ -369,73 +370,59 @@ export const MapDisplay: React.FC<MapDisplayProps> = ({
     };
     if (areaPreview) {
       return missionSectors(draft('INFO', 'area'), nav, [draft('SEARCH PATTERN', 'search'), draft('TASK', 'mission')],
-        [draft('SURFACE', 'area')], 'EDIT', [draft('BOUNDARY', 'area')], [draft('STYLE', 'appearance')]);
+        [], 'EDIT', [], [draft('STYLE', 'appearance')]);
     }
     if (subject && !own && onDirectTo) {
-      nav.push({ label: 'DIRECT-TO', icon: ArrowLeftRight, action: () => onDirectTo(subject.id) },
-        { label: 'TACT DCT', icon: Crosshair, action: () => onDirectTo(subject.id, true) });
+      nav.push({ label: 'DIRECT-TO', hidden: real && !fresh, icon: ArrowLeftRight, action: () => onDirectTo(subject.id) });
+      nav.push({ label: 'TACT DCT', hidden: real, icon: Crosshair, action: () => onDirectTo(subject.id, true) });
     }
     if (onAddStop && !own && !leg) {
-      const add: PieMenuOption = { label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
-        action: () => onAddStop(position, subject?.id) };
-      plan.push(add);
-      // Retain the existing WPT / TRACK shortcut while crews learn PLAN.
-      edit.push(add);
+      plan.push({ label: 'ADD TO ROUTE', icon: MapPin, color: 'primary',
+        action: () => onAddStop(position, subject?.id) });
     }
-    plan.push({ label: 'ROUTES', icon: Route, action: onOpenRoutes }, draft('TASK', 'mission'));
+    if (!subject && !leg) plan.push({ label: 'ROUTES', icon: Route, action: onOpenRoutes });
+    if (subject || leg) plan.push(draft('TASK', 'mission'));
     if (contact) {
-      editLabel = 'TRACK';
-      if (isSurfaceTrack(subject) && onContactAction) {
-        if (!subject.received) edit.unshift({ label: 'CLASSIFY', icon: Pencil, action: () => onContactAction(subject.id, 'classify') });
-        const focus = { label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') };
-        const hide = { label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') };
-        nav.push(focus);
-        display.push(hide);
-        if (subject.received) edit.unshift({ label: 'DETAILS', icon: Info, action: () => onSelectEntity(subject.id) });
-        edit.splice(1, 0, focus, hide);
-      } else {
-        edit.unshift({ label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
+      if (onContactAction) {
+        nav.push({ label: 'FOCUS', icon: Crosshair, action: () => onContactAction(subject.id, 'focus') });
+        display.push({ label: 'HIDE', icon: Eye, action: () => onContactAction(subject.id, 'hide') });
       }
-      edit.push(draft('ASSOCIATE', 'associate'));
-      tools.unshift(draft('CPA/TCPA', 'motion'));
-      display.unshift(draft('HISTORY', 'history'));
+      tools.push(draft('CPA/TCPA', 'motion'));
+      display.push(draft('HISTORY', 'history'));
     } else if (own) {
-      edit.push(real && !fresh ? { label: 'WAIT GPS', icon: MapPin }
-        : { label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
+      if (!real || fresh) edit.push({ label: 'NEW HERE', icon: MapPin, action: () => onCreateWaypoint(position) });
       if (onOwnshipPoint) edit.push({ label: 'AZ/DIST', icon: ArrowLeftRight, action: onOwnshipPoint });
-      if (onMarkPosition) edit.push({ label: 'MARK NOW', icon: MapPin, action: onMarkPosition });
-      edit.push(draft('REPORT', 'mission'));
+      tools.push(draft('ENDURANCE', 'endurance'));
     } else if (local) {
-      edit.unshift({ label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
-        { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') });
-      edit.push({ label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') });
+      edit.push({ label: 'EDIT', icon: Pencil, action: () => onWaypointAction(subject.id, 'edit') },
+        { label: 'MOVE', icon: Move, action: () => onWaypointAction(subject.id, 'move') },
+        { label: 'DELETE', icon: Trash2, color: 'danger', action: () => onWaypointAction(subject.id, 'delete') });
     } else if (leg) {
       editLabel = 'EDIT';
       edit.push(draft('INSERT WPT', 'insert'), { label: 'REORDER', icon: Route, action: onOpenRoutes });
       plan.push(draft('COMPARE', 'compare'));
+      tools.push(draft('XTK / ETA', 'progress'));
     } else {
-      edit.unshift({ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) });
-      if (!subject) edit.push(draft('LINE', 'line'), draft('CIRCLE', 'circle'), {
+      edit.push({ label: subject ? 'NEW HERE' : 'NEW', icon: MapPin, action: () => onCreateWaypoint(position) });
+      if (!subject) plan.push({label:'DRAWINGS',icon:Pencil,hidden:!onOpenDrawings,action:onOpenDrawings});
+      if (!subject) edit.push({label:'LINE',icon:Pencil,action:()=>onDraw('line',position)},
+        {label:'CIRCLE',icon:Crosshair,action:()=>onDraw('circle',position)}, {
         label: 'AREA', icon: FlaskConical, action: () => setArea({position, x: innerWidth / 2, y: innerHeight / 2}),
       });
     }
-    if (!contact) tools.push(draft('XTK / ETA', 'progress'), draft('ENDURANCE', 'endurance'));
-    if (!subject || own) {
-      display.push(
-        nav[0],
+    if ((!subject && !leg) || own) {
+      if (!own) display.push(
         { label: systems.ais ? 'HIDE AIS' : 'SHOW AIS', icon: Anchor, action: onToggleSurfaceTracks },
         { label: 'VECTORS', icon: ArrowLeftRight, color: gestureSettings.showSpeedVectors ? 'primary' : 'default',
           action: () => setGestureSettings(settings => ({ ...settings, showSpeedVectors: !settings.showSpeedVectors })) },
-        { label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
-          action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })) },
       );
-      if (!subject && onContactAction) {
-        display.push(lastHiddenId
-          ? { label: 'UNHIDE', icon: Eye, action: () => onContactAction(lastHiddenId, 'unhide') }
-          : { label: '0 HIDDEN', icon: Eye });
+      display.push({ label: 'DET', icon: ListFilter, color: gestureSettings.ownshipShowDetails ? 'primary' : 'default',
+        action: () => setGestureSettings(settings => ({ ...settings, ownshipShowDetails: !settings.ownshipShowDetails })) });
+      if (!own && onContactAction) {
+        display.push({ label: 'UNHIDE', icon: Eye, hidden: !lastHiddenId,
+          action: () => { if (lastHiddenId) onContactAction(lastHiddenId, 'unhide'); } });
       }
     }
-    if (!display.length) display.push(draft('LABEL', 'appearance'));
     return missionSectors(info, nav, plan, tools, editLabel, edit, display);
   };
 
