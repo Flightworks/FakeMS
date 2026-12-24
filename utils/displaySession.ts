@@ -23,3 +23,16 @@ export function useDisplaySession() {
     setCode(code?'':String(crypto.getRandomValues(new Uint32Array(1))[0]%100000000).padStart(8,'0'));
   }};
 }
+
+// A local-only presence signal distinguishes a direct peer from relayed frames.
+export function useLocalPresence(enabled:boolean) {
+  useEffect(()=>{
+    if(!enabled || typeof BroadcastChannel==='undefined')return;
+    const channel=new BroadcastChannel('sigma.bootstrap.local-presence.v1');
+    const announce=()=>channel.postMessage('map');
+    channel.onmessage=({data})=>{if(data==='query')announce();};
+    announce();
+    const timer=setInterval(announce,1000);
+    return ()=>{clearInterval(timer);channel.close();};
+  },[enabled]);
+}

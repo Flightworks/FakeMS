@@ -1,6 +1,6 @@
 import { AirplanLayer, useAirplan } from './components/Airplan';
 import {useIdentification} from './utils/useIdentification';
-import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
+import { useLocalPresence, useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
 import { Toolbox } from './hmi/ui/Toolbox';
 
@@ -88,6 +88,46 @@ function initialMode() {
   return bootstrapMode || params.has('sigma') || params.get('nav') === 'sim' ? NavMode.SIM : NavMode.REAL;
 }
 
+// Navigation mode resets the flight stores, never the link or the embedded PWA.
+function useWorkspaceState() {
+  const pair = useDisplaySession();
+  useLocalPresence(bootstrapMode);
+  const [mirror, setMirror] = useState(false);
+  const [sensorsOpen, setSensorsOpen] = useState(false);
+  const [sensorUrl,setSensorUrl] = useState('/sensors/');
+  const sensorFrame = useRef<HTMLIFrameElement>(null);
+  const [prototypeSettings, setPrototypeSettings] = useState<PrototypeSettings>({
+    tapThreshold: 300,
+    indicatorDelay: 250,
+    longPressDuration: 1000,
+    jitterTolerance: 20,
+    uiScale: 1.0,
+    glowIntensity: 1.0,
+    animationSpeed: 300,
+    mapDim: 1.0,
+    hapticEnabled: true,
+    ownshipPanelPos: 'BL',
+    ownshipPanelScale: 1.0,
+    ownshipPanelOpacity: 0.95,
+    ownshipShowCoords: true,
+    ownshipShowDetails: true,
+    showSpeedVectors: true,
+    stabAutoGndOnPan: true,
+    stabFreezeHeadingDrop: true,
+    stabSnapRecenter: false,
+    stabRecenterOnOrientSwitch: false,
+    stabAutoRecenterDelay: 0,
+    stabSmoothUnfreeze: true,
+    stabMaintainScreenPosOnOrient: false
+  });
+
+  const [missionOpen, setMissionOpen] = useState(false);
+  const [versions,setVersions]=useState(false);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const [openDoc, setOpenDoc] = useState<string | null>(null);
+  return {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,sensorUrl,setSensorUrl,sensorFrame,prototypeSettings,setPrototypeSettings,missionOpen,setMissionOpen,versions,setVersions,routesOpen,setRoutesOpen,openDoc,setOpenDoc};
+}
+
 const App: React.FC = () => {
   const [mode, setMode] = useState(initialMode);
   const gps = useGps(mode === NavMode.REAL);
@@ -109,20 +149,44 @@ const App: React.FC = () => {
   const realLog = useState<Track>(emptyTrack);
   const simLog = useState<Track>(emptyTrack);
   const [track, setTrack] = mode === NavMode.REAL ? realLog : simLog;
+  const shell=useWorkspaceState();
+  const {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,sensorUrl,sensorFrame,prototypeSettings,missionOpen,versions,routesOpen,openDoc}=shell;
+  const real=mode===NavMode.REAL;
   function switchMode(next: NavMode) {
     if (next === mode) return;
     if (track.phase === 'recording') setTrack(stopTrack(track, 'paused', Date.now()));
     if (next === NavMode.SIM && gps.fix) setSeed(gps.fix.position);
+    setMirror(false);
+    shell.setMissionOpen(false);
+    shell.setRoutesOpen(false);
+    shell.setVersions(false);
+    shell.setOpenDoc(null);
     setMode(next);
   }
   // Remount the mode-specific stores, exchange and map without carrying a
   // simulated position into REAL. SIM explicitly starts at the last known fix.
-  return <MissionDisplay key={mode} gps={gps} seed={seed} theme={theme} setTheme={setTheme}
+  return (
+    <Workspace
+      className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
+      data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
+      style={{ '--ui-scale': prototypeSettings.uiScale } as any}
+    >
+      <MissionDisplay shell={shell} key={mode} gps={gps} seed={seed} theme={theme} setTheme={setTheme}
     streets={streets} setStreets={setStreets} ownshipNavMode={mode} setOwnshipNavMode={switchMode}
-    track={track} setTrack={setTrack} navOpen={navOpen} setNavOpen={setNavOpen} />;
+    track={track} setTrack={setTrack} navOpen={navOpen} setNavOpen={setNavOpen} />
+        {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
+          {real && pair.code && <small className="text-white">GPS + marks via Cloudflare</small>}
+          {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
+            {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
+          </SigmaButton>}
+          <iframe ref={sensorFrame} title="Sigma Sensors" src={sensorUrl} allow="geolocation 'none'" />
+        </ControlPanel>}
+    </Workspace>
+  );
 };
 
-function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownshipNavMode, setOwnshipNavMode, track, setTrack, navOpen, setNavOpen }: {
+function MissionDisplay({ shell, gps, seed, theme, setTheme, streets, setStreets, ownshipNavMode, setOwnshipNavMode, track, setTrack, navOpen, setNavOpen }: {
+  shell: ReturnType<typeof useWorkspaceState>;
   gps: ReturnType<typeof useGps>; seed?: Position;
   streets: boolean; setStreets: (value: boolean) => void; theme: string; setTheme: (value: string) => void;
   ownshipNavMode: NavMode; setOwnshipNavMode(mode: NavMode): void;
@@ -130,8 +194,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   navOpen: boolean; setNavOpen(open: boolean): void;
 }) {
   const real = ownshipNavMode === NavMode.REAL;
+  const {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,setSensorUrl,sensorFrame,prototypeSettings,setPrototypeSettings,missionOpen,setMissionOpen,versions,setVersions,routesOpen,setRoutesOpen,openDoc,setOpenDoc}=shell;
   useGhostLayout();
-  const [missionOpen, setMissionOpen] = useState(false);
   const [clock, setClock] = useState(Date.now);
   const [mapStatus, setMapStatus] = useState('');
   const origin = real ? gps.fix?.position : seed ?? DEFAULT_ORIGIN;
@@ -220,8 +284,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       // The route editor already reports unavailable local storage.
     }
   }, [routeId]);
-  const [versions,setVersions]=useState(false);
-  const [routesOpen, setRoutesOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [directTo, setDirectTo] = useState<DirectTo | null>(null);
   const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
@@ -236,18 +298,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [centerMenuOpen, setCenterMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [systems, setSystems] = useState<SystemStatus>(() => ({
     radar: true, adsb: true, ais: false, eots: true,
   }));
   const aisFileInputRef = useRef<HTMLInputElement>(null);
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
-  const pair = useDisplaySession();
-  const [mirror, setMirror] = useState(false);
-  const [sensorsOpen, setSensorsOpen] = useState(false);
-  const [sensorUrl,setSensorUrl] = useState('/sensors/');
-  const sensorFrame = useRef<HTMLIFrameElement>(null);
   function openSensors(fromOwnship: boolean, interop=false) {
     setNavOpen(false);
     setMissionOpen(false);
@@ -261,7 +317,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       sensorFrame.current?.contentWindow?.postMessage('sigma:point-from-ownship',location.origin);
     }
   }
-  useEffect(() => { if (!real) setMirror(false); }, [real]);
   useEffect(() => {
     if (!bootstrapMode || !real || typeof BroadcastChannel === 'undefined') return;
     // Status only. Location and marks remain on the opt-in display channel.
@@ -343,31 +398,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     ...displayEntities,
   ], [localWaypoints, displayEntities, systems.ais]);
 
-
-  const [prototypeSettings, setPrototypeSettings] = useState<PrototypeSettings>({
-    tapThreshold: 300,
-    indicatorDelay: 250,
-    longPressDuration: 1000,
-    jitterTolerance: 20,
-    uiScale: 1.0,
-    glowIntensity: 1.0,
-    animationSpeed: 300,
-    mapDim: 1.0,
-    hapticEnabled: true,
-    ownshipPanelPos: 'BL',
-    ownshipPanelScale: 1.0,
-    ownshipPanelOpacity: 0.95,
-    ownshipShowCoords: true,
-    ownshipShowDetails: true,
-    showSpeedVectors: true,
-    stabAutoGndOnPan: true,
-    stabFreezeHeadingDrop: true,
-    stabSnapRecenter: false,
-    stabRecenterOnOrientSwitch: false,
-    stabAutoRecenterDelay: 0,
-    stabSmoothUnfreeze: true,
-    stabMaintainScreenPosOnOrient: false
-  });
 
   const toggleSystem = (sys: keyof SystemStatus) => {
     setSystems(prev => ({ ...prev, [sys]: !prev[sys] }));
@@ -667,11 +697,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   };
 
   return (
-    <Workspace
-      className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
-      data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
-      style={{ '--ui-scale': prototypeSettings.uiScale } as any}
-    >
+    <>
       <div className="map-workspace">
       <div
         className="absolute inset-0 transition-opacity duration-500"
@@ -928,13 +954,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         </Toolbox>
       )}
       </div>
-        {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
-          {real && pair.code && <small className="text-white">GPS and marks will also go to the paired display via Cloudflare.</small>}
-          {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
-            {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
-          </SigmaButton>}
-          <iframe ref={sensorFrame} title="Sigma Sensors" src={sensorUrl} allow="geolocation 'none'" />
-        </ControlPanel>}
         {missionOpen && <ActivityPanel mode={ownshipNavMode} track={track} elapsed={elapsed}
           storageFailed={storageFailed} points={localWaypoints} ready={canMark}
           onStart={() => {
@@ -957,7 +976,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         <DocumentViewer filename={openDoc} onClose={() => setOpenDoc(null)} uiScale={prototypeSettings.uiScale} />
       )}
 
-    </Workspace>
+    </>
   );
 };
 
