@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "acc37d60701178b952cb5f4568a82f47408d9ce6",
-  "lockfileSha256": "68355cc335eee90fce9605b53bbd20c9e62e7e98222f5e5ecb155bbd6b07246f",
+  "sourceCommit": "e85f9e080d60240752823c1ca858013886a5e863",
+  "lockfileSha256": "3069d1b92813b421692a1aa220fcafbd68c4cf0dd001feb7c459872f4fcbdc87",
   "node": "v24.22.3",
   "npm": "11.19.1",
   "packages": [
@@ -18,9 +18,9 @@
     },
     {
       "name": "@flightworks/sigma-ui",
-      "version": "0.2.3",
-      "filename": "flightworks-sigma-ui-0.2.3.tgz",
-      "integrity": "sha512-J4KhgsTk0o2A5adnuezWRrvYl54/Hkia1xlAJIY6ndGS724YZlf99UNLZnMA/vcjWBinJ1B9c+/FKh0yfjzKZQ=="
+      "version": "0.2.4",
+      "filename": "flightworks-sigma-ui-0.2.4.tgz",
+      "integrity": "sha512-WAeDvWcF+vkkz2tZbS91rRoLnjfvwU/ix+KVxROXDBE3i55F6ITkpQFD5QSiP6Ugx2gg1ZdD6KCXsMQYLpFWXw=="
     },
     {
       "name": "@flightworks/sigma-map",

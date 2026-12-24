@@ -28,11 +28,13 @@ Open the printed URL at `/FakeMS/`. Use `?nav=sim` for simulation without reques
 
 Build with `npm run build -- --mode bootstrap`. Bootstrap opens in **SIM** and runs the synthetic exercise with the bundled map and streets off by default. Local synthetic waypoint updates can be shared with a configured peer.
 
-For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **WPT → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
+For the optional rehearsal, open **Quick Access → ROUTES → Use sample route → Rehearse**. The three-stop circuit takes about 44 seconds at 30×. To choose your own points use **PLAN → ADD TO ROUTE** on the map. Drag the grip on a row to reorder stops. Bases and tracks use their position at the time of addition. Route order and playback stay local.
 
 ## Bootstrap tracks and AIRPLAN
 
 In the paired build, open **NAV → Open Sensors** or use a second active page. On a Sensors exercise contact select **INFO → Classification**. The map waits for the owner's response. **Show in Sensors** opens its row in the active peer. **Hide track** changes only this map. The geographic UCI track remains read-only.
+
+Hold empty map space and select **WPT → LINE** or **WPT → CIRCLE**. Tap additional points or set the radius. Choose **Use as → AIRPLAN** for a local zone with an ownship IN/OUT label. Save and reopen via **PLAN → DRAWINGS**. Local drawings stay on the device.
 
 In SIM choose **NAV → Zone → Rectangle**. Tap opposite corners on empty map space. Choose a name and a purpose, then **Share zone**. Use **Zone** again to rename, resize or remove the rectangle. Sensors filters its list on demand. A saved rectangle survives a map restart. The two apps must use compatible SDK versions.
 

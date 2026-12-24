@@ -109,6 +109,7 @@ describe('MapDisplay Component', () => {
     entities: mockEntities,
     waypoints: [],
     onCreateWaypoint: vi.fn(),
+    onDraw: vi.fn(),
     onOpenRoutes: vi.fn(),
     onToggleSurfaceTracks: vi.fn(),
     onPlaceSurfaceTracks: vi.fn(),
