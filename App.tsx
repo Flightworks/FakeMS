@@ -89,14 +89,8 @@ function initialMode() {
 }
 
 // Navigation mode resets the flight stores, never the link or the embedded PWA.
-function useWorkspaceState() {
-  const pair = useDisplaySession();
-  useLocalPresence(bootstrapMode);
-  const [mirror, setMirror] = useState(false);
-  const [sensorsOpen, setSensorsOpen] = useState(false);
-  const [sensorUrl,setSensorUrl] = useState('/sensors/');
-  const sensorFrame = useRef<HTMLIFrameElement>(null);
-  const [prototypeSettings, setPrototypeSettings] = useState<PrototypeSettings>({
+function defaultSettings(): PrototypeSettings {
+  return {
     tapThreshold: 300,
     indicatorDelay: 250,
     longPressDuration: 1000,
@@ -119,7 +113,17 @@ function useWorkspaceState() {
     stabAutoRecenterDelay: 0,
     stabSmoothUnfreeze: true,
     stabMaintainScreenPosOnOrient: false
-  });
+  };
+}
+
+function useWorkspaceState() {
+  const pair = useDisplaySession();
+  useLocalPresence(bootstrapMode);
+  const [mirror, setMirror] = useState(false);
+  const [sensorsOpen, setSensorsOpen] = useState(false);
+  const [sensorUrl,setSensorUrl] = useState('/sensors/');
+  const sensorFrame = useRef<HTMLIFrameElement>(null);
+  const [prototypeSettings, setPrototypeSettings] = useState(defaultSettings);
 
   const [missionOpen, setMissionOpen] = useState(false);
   const [versions,setVersions]=useState(false);
@@ -157,6 +161,7 @@ const App: React.FC = () => {
     if (track.phase === 'recording') setTrack(stopTrack(track, 'paused', Date.now()));
     if (next === NavMode.SIM && gps.fix) setSeed(gps.fix.position);
     setMirror(false);
+    shell.setPrototypeSettings(defaultSettings());
     shell.setMissionOpen(false);
     shell.setRoutesOpen(false);
     shell.setVersions(false);
