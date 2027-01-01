@@ -13,6 +13,18 @@ function current(entity:Entity) {
     return scenarioTrackPresentation(entity)?.identification.toLowerCase();
 }
 
+export function withIdentity(entity: Entity, identity: SurfaceClassification): Entity {
+  if (isSurfaceTrack(entity)) {
+    const updated: typeof entity = { ...entity, classification: identity };
+    return updated;
+  }
+  const presentation = scenarioTrackPresentation(entity);
+  if (!presentation) return entity;
+  const identification = trackIdentifications.find(name => name.toLowerCase() === identity)!;
+  return { ...entity, label: entity.label.replace(/^(SIM )?HOSTILE /, '$1RADAR '),
+    trackPresentation: { ...presentation, identification } };
+}
+
 // Only scenario entities on the shared display are addressable. Never touch
 // the geographic provider, ownship, or another producer's contacts.
 export function useIdentification(enabled:boolean, real:boolean, visible:Entity[],
@@ -42,14 +54,8 @@ export function useIdentification(enabled:boolean, real:boolean, visible:Entity[
         || Math.abs(Date.now()-data.time)>4500 || !validIdentity(data.identity)
         || !validIdentity(data.expected) || !view.current.some(e=>key(e)===data.id && current(e)===data.expected)) return;
       const identity:SurfaceClassification=data.identity;
-      const identification=trackIdentifications.find(name=>name.toLowerCase()===identity)!;
-      update(list=>list.map(e=>{
-        if (key(e)!==data.id || current(e)!==data.expected) return e;
-        if (isSurfaceTrack(e)) return {...e,classification:identity};
-        // The stock label includes the initial affiliation.
-        return {...e,label:e.label.replace(/^(SIM )?HOSTILE /,'$1RADAR '),
-          trackPresentation:{domain:'Air',identification}};
-      }));
+      update(list => list.map(e => key(e) === data.id && current(e) === data.expected
+        ? withIdentity(e, identity) : e));
     };
     send();
     const timer=setInterval(send,500);

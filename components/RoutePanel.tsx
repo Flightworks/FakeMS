@@ -1,3 +1,4 @@
+import { PreviewButton } from './MissionPreview';
 import {ControlPanel} from '../hmi/ui/Layout';
 import { ReorderableList } from '../hmi/ui/ReorderableList';
 import { useState } from 'react';
@@ -78,6 +79,7 @@ export function RoutePanel({ live, routes, selected, waypoints, objects, onAdd, 
         </div>
       ) : <SigmaButton aria-label="Delete route" title="Delete route" tone="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16}/></SigmaButton>)}
       </div>}
+      <PreviewButton screen="compare" subject={selected?.name} />
     </ControlPanel>
   );
 }

@@ -1,3 +1,4 @@
+import { PreviewButton, usePreview } from "./MissionPreview";
 import { Toolbox } from '../hmi/ui/Toolbox';
 import { TouchKey, InputField, Segments, KeyGroup } from '../hmi/ui/Controls';
 import React, { useEffect, useState } from 'react';
@@ -143,10 +144,6 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
   setOwnship: React.Dispatch<React.SetStateAction<Entity>>;
   onClose: () => void;
 }) => {
-  const [offlineReady, setOfflineReady] = useState(false);
-  useEffect(()=>{
-    if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(()=>setOfflineReady(true));
-  },[]);
   return (
     <Toolbox onClose={onClose} closeLabel="Close navigation" name={navMode===NavMode.SIM?'Simulation settings':'Location settings'}
       title={navMode===NavMode.SIM?'Sim Toolbox':'Device location'}>
@@ -163,31 +160,33 @@ const NavigationTools = ({ navMode, setNavMode, ownship, setOwnship, onClose, gp
           <p>Street map requests reveal the viewed area to OpenStreetMap.</p>
           <SigmaButton onClick={gps?.retry}>Retry location</SigmaButton>
           {onMirror && <>
-            <SigmaButton onClick={onMirror} aria-pressed={mirror}>Sensor display · {mirror ? 'On' : 'Off'}</SigmaButton>
-            <p>Share GPS and marks for this REAL session, including with a paired PWA via Cloudflare.</p>
+            <SigmaButton onClick={onMirror} aria-pressed={mirror}>GPS + marks · {mirror ? 'On' : 'Off'}</SigmaButton>
+            {pair?.code && <p>GPS + marks shared via Cloudflare when enabled.</p>}
           </>}
         </div>
       )}
       {(onSensors || pair || onZone) && <section className="nav-section" aria-label="Sigma Sensors">
         <div className="nav-caption">
           <h3><Radio size={15} /> Sigma Sensors</h3>
-          <span>{offlineReady ? 'PWA ready' : 'PWA not confirmed'}</span>
+          <span>{!pair?.code ? 'Local · no code' : pair.state==='paired' ? 'Internet · Cloudflare' : pair.state==='waiting' ? 'Waiting' : pair.state==='offline' ? 'Offline' : 'Connecting…'}</span>
         </div>
         <div className="nav-keys">
           {onSensors && <SigmaButton onClick={()=>onSensors()}>Open Sensors</SigmaButton>}
           {onZone && <SigmaButton onClick={onZone}>Zone</SigmaButton>}
           {pair && <SigmaButton onClick={pair.toggle} aria-pressed={!!pair.code}>
-            <Link2 size={15}/>{pair.code ? 'End PWA link' : 'Pair Sensors PWA'}
+            <Link2 size={15}/>{pair.code ? 'Disconnect' : 'Other device'}
           </SigmaButton>}
         </div>
-        {pair && <p>Dev · Same login · Shared data via Cloudflare.</p>}
-        {pair?.code && <strong role="status">PWA · {pair.code} · {pair.state || 'connecting'}{pair.state === 'waiting' && ' · Enter code in Sensors'}</strong>}
+        {pair?.code && pair.state!=='paired' && <strong role="status">
+          {pair.state==='waiting' ? 'Sensors → Options · '+pair.code : pair.state==='offline' ? 'Cloudflare unavailable' : 'Cloudflare…'}
+        </strong>}
       </section>}
       {aisControls && <section className="nav-section nav-ais" aria-label="External AIS">
         <h3><SatelliteDish size={15}/> External AIS</h3>
         {aisControls}
       </section>}
       </div>
+      <PreviewButton screen="endurance" />
     </Toolbox>
   );
 };
@@ -197,6 +196,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
   mirror, onMirror, pair, aisControls, onZone, onSensors, missionOpen, onMission, missionLabel = 'Idle', focusLabel, onExitFocus,
   aisLive, aisConnecting, aisPaused, aisTrackCount = 0, aisError }: TopSystemBarProps) {
   const simulated = navMode === NavMode.SIM;
+  const preview = usePreview();
   const aisStatus = aisError ? 'FAIL' : aisConnecting ? '…' : aisLive ? `LIVE ${aisTrackCount}`
     : aisPaused ? `PAUSED ${aisTrackCount}` : aisTrackCount ? `NMEA ${aisTrackCount}` : 'ON';
   return <div className="system-bar">
@@ -214,6 +214,7 @@ export function TopSystemBar({ layers, toggleLayer, navMode, setNavMode, ownship
           aria-pressed={layers.ais} title={aisError || aisStatus}
           data-tone={aisError ? 'amber' : layers.ais ? 'green' : 'neutral'} onClick={() => toggleLayer('ais')} />
       </>}
+      <TouchKey label="ALERT" subLabel="PREVIEW" format="wide" className="pw" data-tone="neutral" onClick={() => preview("alerts")} />
     </KeyGroup>
     {navOpen && <div className="nav-tools">
       <NavigationTools aisControls={aisControls} onZone={onZone} pair={pair} onSensors={onSensors} mirror={mirror} onMirror={onMirror} navMode={navMode} setNavMode={setNavMode} ownship={ownship} setOwnship={setOwnship} onClose={onNav} gps={gps} />

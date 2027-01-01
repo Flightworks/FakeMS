@@ -1,6 +1,9 @@
+import { MissionPreviews } from "./components/MissionPreview";
+import { DrawingLayer, useDrawings } from './components/Drawings';
 import { AirplanLayer, useAirplan } from './components/Airplan';
-import {useIdentification} from './utils/useIdentification';
-import { useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
+import { useLocalPresence, useDisplaySession, devPairing, releaseToPeer } from './utils/displaySession';
+import {scenarioTrackPresentation} from './utils/scenarioTracks';
+import {useIdentification, withIdentity} from './utils/useIdentification';
 import {Workspace, ControlPanel} from './hmi/ui/Layout';
 import { Toolbox } from './hmi/ui/Toolbox';
 
@@ -22,14 +25,14 @@ import { DocumentViewer } from './components/DocumentViewer';
 import { OwnshipPanel, PositionFields, TargetPanel } from './components/InfoPanels';
 import { WaypointPanel } from './components/WaypointPanel';
 import { RoutePanel } from './components/RoutePanel';
-import { ContactPanel } from './components/NavigationPanels';
+import { ContactPanel, IdentitySelect } from './components/NavigationPanels';
 import { Entity, EntityType, Position, SystemStatus, PrototypeSettings, NavMode, StabMode, MapMode } from './types';
 import { getCommands, CommandContext } from './utils/CommandRegistry';
 import { useSimulation } from './utils/useSimulation';
 import { useOmsWaypoints } from './utils/useOmsWaypoints';
 import { bootstrapMode, bootstrapRouteStorage, useBootstrapGeography } from './utils/useBootstrapGeography';
 import { type DisplayWaypoint, type LocalWaypoint, type WaypointAction, useLocalWaypoints } from './utils/waypoints';
-import { DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
+import { type SurfaceClassification, DENSE_SURFACE_TRACKS, ingestSurfaceFixtures, isSurfaceTrack, SYNTHETIC_SURFACE_TRACKS } from './utils/surfaceTracks';
 import { newRoute, sampleStops, removeWaypointFromRoutes, resolveRoute, useLocalRoutes } from './utils/routes';
 import { useExercisePlots, useDeviceDisplay } from './utils/useExercisePlots';
 import { useAisDisplay } from './utils/useAisDisplay';
@@ -73,7 +76,7 @@ function initialEntities(anchor?: Position): Entity[] {
   return [...local, ...ingestSurfaceFixtures(fixtures, new Date().toISOString())];
 }
 
-type MapInspection = { id: string; action: WaypointAction; classifying?: true } | { position: Position };
+type MapInspection = { id: string; action: WaypointAction } | { position: Position };
 type DirectTo = { kind: 'contact'|'waypoint'; id: string; tactical: boolean };
 const keepFocus = () => {};
 
@@ -86,6 +89,50 @@ function initialMode() {
   const params = new URLSearchParams(location.search);
   if (params.get('nav') === 'real') return NavMode.REAL;
   return bootstrapMode || params.has('sigma') || params.get('nav') === 'sim' ? NavMode.SIM : NavMode.REAL;
+}
+
+// Navigation mode resets the flight stores, never the link or the embedded PWA.
+function defaultSettings(): PrototypeSettings {
+  return {
+    tapThreshold: 300,
+    indicatorDelay: 250,
+    longPressDuration: 1000,
+    jitterTolerance: 20,
+    uiScale: 1.0,
+    glowIntensity: 1.0,
+    animationSpeed: 300,
+    mapDim: 1.0,
+    hapticEnabled: true,
+    ownshipPanelPos: 'BL',
+    ownshipPanelScale: 1.0,
+    ownshipPanelOpacity: 0.95,
+    ownshipShowCoords: true,
+    ownshipShowDetails: true,
+    showSpeedVectors: true,
+    stabAutoGndOnPan: true,
+    stabFreezeHeadingDrop: true,
+    stabSnapRecenter: false,
+    stabRecenterOnOrientSwitch: false,
+    stabAutoRecenterDelay: 0,
+    stabSmoothUnfreeze: true,
+    stabMaintainScreenPosOnOrient: false
+  };
+}
+
+function useWorkspaceState() {
+  const pair = useDisplaySession();
+  useLocalPresence(bootstrapMode);
+  const [mirror, setMirror] = useState(false);
+  const [sensorsOpen, setSensorsOpen] = useState(false);
+  const [sensorUrl,setSensorUrl] = useState('/sensors/');
+  const sensorFrame = useRef<HTMLIFrameElement>(null);
+  const [prototypeSettings, setPrototypeSettings] = useState(defaultSettings);
+
+  const [missionOpen, setMissionOpen] = useState(false);
+  const [versions,setVersions]=useState(false);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const [openDoc, setOpenDoc] = useState<string | null>(null);
+  return {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,sensorUrl,setSensorUrl,sensorFrame,prototypeSettings,setPrototypeSettings,missionOpen,setMissionOpen,versions,setVersions,routesOpen,setRoutesOpen,openDoc,setOpenDoc};
 }
 
 const App: React.FC = () => {
@@ -109,20 +156,45 @@ const App: React.FC = () => {
   const realLog = useState<Track>(emptyTrack);
   const simLog = useState<Track>(emptyTrack);
   const [track, setTrack] = mode === NavMode.REAL ? realLog : simLog;
+  const shell=useWorkspaceState();
+  const {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,sensorUrl,sensorFrame,prototypeSettings,missionOpen,versions,routesOpen,openDoc}=shell;
+  const real=mode===NavMode.REAL;
   function switchMode(next: NavMode) {
     if (next === mode) return;
     if (track.phase === 'recording') setTrack(stopTrack(track, 'paused', Date.now()));
     if (next === NavMode.SIM && gps.fix) setSeed(gps.fix.position);
+    setMirror(false);
+    shell.setPrototypeSettings(defaultSettings());
+    shell.setMissionOpen(false);
+    shell.setRoutesOpen(false);
+    shell.setVersions(false);
+    shell.setOpenDoc(null);
     setMode(next);
   }
   // Remount the mode-specific stores, exchange and map without carrying a
   // simulated position into REAL. SIM explicitly starts at the last known fix.
-  return <MissionDisplay key={mode} gps={gps} seed={seed} theme={theme} setTheme={setTheme}
+  return (
+    <Workspace
+      className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
+      data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
+      style={{ '--ui-scale': prototypeSettings.uiScale } as any}
+    >
+      <MissionDisplay shell={shell} key={mode} gps={gps} seed={seed} theme={theme} setTheme={setTheme}
     streets={streets} setStreets={setStreets} ownshipNavMode={mode} setOwnshipNavMode={switchMode}
-    track={track} setTrack={setTrack} navOpen={navOpen} setNavOpen={setNavOpen} />;
+    track={track} setTrack={setTrack} navOpen={navOpen} setNavOpen={setNavOpen} />
+        {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
+          {real && pair.code && <small className="text-white">GPS + marks via Cloudflare</small>}
+          {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
+            {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
+          </SigmaButton>}
+          <iframe ref={sensorFrame} title="Sigma Sensors" src={sensorUrl} allow="geolocation 'none'" />
+        </ControlPanel>}
+    </Workspace>
+  );
 };
 
-function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownshipNavMode, setOwnshipNavMode, track, setTrack, navOpen, setNavOpen }: {
+function MissionDisplay({ shell, gps, seed, theme, setTheme, streets, setStreets, ownshipNavMode, setOwnshipNavMode, track, setTrack, navOpen, setNavOpen }: {
+  shell: ReturnType<typeof useWorkspaceState>;
   gps: ReturnType<typeof useGps>; seed?: Position;
   streets: boolean; setStreets: (value: boolean) => void; theme: string; setTheme: (value: string) => void;
   ownshipNavMode: NavMode; setOwnshipNavMode(mode: NavMode): void;
@@ -130,8 +202,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   navOpen: boolean; setNavOpen(open: boolean): void;
 }) {
   const real = ownshipNavMode === NavMode.REAL;
+  const {pair,mirror,setMirror,sensorsOpen,setSensorsOpen,setSensorUrl,sensorFrame,prototypeSettings,setPrototypeSettings,missionOpen,setMissionOpen,versions,setVersions,routesOpen,setRoutesOpen,openDoc,setOpenDoc}=shell;
   useGhostLayout();
-  const [missionOpen, setMissionOpen] = useState(false);
   const [clock, setClock] = useState(Date.now);
   const [mapStatus, setMapStatus] = useState('');
   const origin = real ? gps.fix?.position : seed ?? DEFAULT_ORIGIN;
@@ -220,8 +292,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       // The route editor already reports unavailable local storage.
     }
   }, [routeId]);
-  const [versions,setVersions]=useState(false);
-  const [routesOpen, setRoutesOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [directTo, setDirectTo] = useState<DirectTo | null>(null);
   const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
@@ -236,18 +306,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   const [centerMenuOpen, setCenterMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [systems, setSystems] = useState<SystemStatus>(() => ({
     radar: true, adsb: true, ais: false, eots: true,
   }));
   const aisFileInputRef = useRef<HTMLInputElement>(null);
   const entityInspection = inspection && 'id' in inspection ? inspection : null;
   const selectedEntityId = entityInspection?.id ?? hookId;
-  const pair = useDisplaySession();
-  const [mirror, setMirror] = useState(false);
-  const [sensorsOpen, setSensorsOpen] = useState(false);
-  const [sensorUrl,setSensorUrl] = useState('/sensors/');
-  const sensorFrame = useRef<HTMLIFrameElement>(null);
   function openSensors(fromOwnship: boolean, interop=false) {
     setNavOpen(false);
     setMissionOpen(false);
@@ -261,7 +325,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       sensorFrame.current?.contentWindow?.postMessage('sigma:point-from-ownship',location.origin);
     }
   }
-  useEffect(() => { if (!real) setMirror(false); }, [real]);
   useEffect(() => {
     if (!bootstrapMode || !real || typeof BroadcastChannel === 'undefined') return;
     // Status only. Location and marks remain on the opt-in display channel.
@@ -276,9 +339,18 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     const timer = setInterval(send, 1000);
     return () => { clearInterval(timer); status.postMessage(null); status.close(); };
   }, [real, mirror, gps.live]);
+  const drawings=useDrawings(real);
   const airplan=useAirplan(shared && !frame && !['oms','owp-geographic'].includes(new URLSearchParams(location.search).get('sigma') ?? ''),peer.zone,peer.saveZone);
   const realAis = useRealAis();
+  // Operator annotations are local to this display. Keep the AIS feed and outgoing reports intact.
+  const [aisIdentities, setAisIdentities] = useState(new Map<string, SurfaceClassification>());
   const realAisTracks = realAis.tracks;
+  useEffect(() => {
+    if (!aisIdentities.size) return;
+    const active = new Set(realAisTracks.map(track => track.metadata?.source + '/' + track.id));
+    const next = new Map([...aisIdentities].filter(([key]) => active.has(key)));
+    if (next.size !== aisIdentities.size) setAisIdentities(next);
+  }, [realAisTracks, aisIdentities]);
   // A feed outage must never replace external positions with exercise contacts.
   const externalAis = realAis.isConnecting || realAis.isConnected || !!realAis.error || realAisTracks.length > 0;
   const broadcasts = entities.filter(e => (e.type !== EntityType.ENEMY || systems.radar) && (!isSurfaceTrack(e) || (systems.ais && !externalAis)));
@@ -303,14 +375,18 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         if (!enabled) continue;
       }
       if (hiddenTracks.has(entity.id)) hidden.add(entity.id);
-      else visible.push(entity);
+      else {
+        const identity = aisIdentities.get(entity.metadata?.source + '/' + entity.id);
+        visible.push(identity ? withIdentity(entity, identity) : entity);
+      }
     }
     // Preserve hide order while skipping expired, withdrawn and inactive sources.
     let lastHiddenId: string | undefined;
     for (const id of hiddenTracks) if (hidden.has(id)) lastHiddenId = id;
     return { displayEntities: visible, lastHiddenId };
-  }, [entities, peer.tracks, exercise.tracks, realAisTracks, externalAis, hiddenTracks, systems]);
-  const contacts = displayEntities.filter(isSurfaceTrack);
+  }, [entities, peer.tracks, exercise.tracks, realAisTracks, externalAis, hiddenTracks, systems, aisIdentities]);
+  const changeIdentity = (id: string, value: SurfaceClassification) =>
+    setEntities(previous => previous.map(entity => entity.id === id ? withIdentity(entity, value) : entity));
   const focusedContact = displayEntities.find(track => track.id === focusId);
   const directContact = directTo?.kind === 'contact' ? displayEntities.find(track => track.id === directTo.id) : undefined;
   const directWaypoint = directTo?.kind === 'waypoint' ? waypoints.find(point => point.id === directTo.id) : undefined;
@@ -338,36 +414,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     ? selectedWaypoint.id : null;
   const selectedEntity = displayEntities.find(entity => entity.id === selectedEntityId);
   const selectedSurfaceTrack = selectedEntity && isSurfaceTrack(selectedEntity) ? selectedEntity : null;
+  const selectedPresentation = selectedEntity && scenarioTrackPresentation(selectedEntity);
   const commandEntities = useMemo<Entity[]>(() => [
     ...localWaypoints.map(waypoint => ({ ...waypoint, type: EntityType.WAYPOINT })),
     ...displayEntities,
   ], [localWaypoints, displayEntities, systems.ais]);
 
-
-  const [prototypeSettings, setPrototypeSettings] = useState<PrototypeSettings>({
-    tapThreshold: 300,
-    indicatorDelay: 250,
-    longPressDuration: 1000,
-    jitterTolerance: 20,
-    uiScale: 1.0,
-    glowIntensity: 1.0,
-    animationSpeed: 300,
-    mapDim: 1.0,
-    hapticEnabled: true,
-    ownshipPanelPos: 'BL',
-    ownshipPanelScale: 1.0,
-    ownshipPanelOpacity: 0.95,
-    ownshipShowCoords: true,
-    ownshipShowDetails: true,
-    showSpeedVectors: true,
-    stabAutoGndOnPan: true,
-    stabFreezeHeadingDrop: true,
-    stabSnapRecenter: false,
-    stabRecenterOnOrientSwitch: false,
-    stabAutoRecenterDelay: 0,
-    stabSmoothUnfreeze: true,
-    stabMaintainScreenPosOnOrient: false
-  });
 
   const toggleSystem = (sys: keyof SystemStatus) => {
     setSystems(prev => ({ ...prev, [sys]: !prev[sys] }));
@@ -399,10 +451,10 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
     setInspection(null);
   };
 
-  const handleContactAction = (id: string, action: 'classify' | 'focus' | 'hide' | 'unhide') => {
+  const handleContactAction = (id: string, action: 'focus' | 'hide' | 'unhide') => {
     setRoutesOpen(false);
     if (action === 'unhide') {
-      // Recovery: the track is hidden, so it is no longer in `contacts`; take the id
+      // Recovery: the track is hidden, so it is no longer in `displayEntities`; take the id
       // back out first so the set order keeps driving the LIFO sequence.
       setHiddenTracks(previous => {
         const next = new Set(previous);
@@ -411,11 +463,8 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
       });
       return;
     }
-    const contact = contacts.find(track => track.id === id);
-    if (!contact || (contact.received && action === 'classify')) return;
-    if (action === 'classify') {
-      setInspection({ id, action: 'details', classifying: true });
-    } else if (action === 'focus') {
+    if (!displayEntities.some(track => track.id === id)) return;
+    if (action === 'focus') {
       setFocusId(id);
       setInspection(null);
     } else {
@@ -667,11 +716,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
   };
 
   return (
-    <Workspace
-      className={`relative w-screen h-dvh ${real ? 'real-mode' : ''} bg-black overflow-hidden font-sans select-none`}
-      data-theme={theme} split={missionOpen||routesOpen||sensorsOpen} full={!!openDoc||versions}
-      style={{ '--ui-scale': prototypeSettings.uiScale } as any}
-    >
+    <MissionPreviews>
       <div className="map-workspace">
       <div
         className="absolute inset-0 transition-opacity duration-500"
@@ -700,9 +745,12 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
             ] : undefined}
             routeLabels={routeLabels}
             onAddStop={addStop}
+            onOpenRoutes={openRoutes}
             onCreateWaypoint={createWaypoint}
-            zoneLayer={<AirplanLayer first={airplan.first} bounds={airplan.bounds} label={airplan.label}/>}
-            onPlaceWaypoint={airplan.place ?? (movingWaypointId ? placeWaypoint : undefined)}
+            onDraw={drawings.start} onOpenDrawings={drawings.open}
+            zoneLayer={<><DrawingLayer items={drawings.items} draft={drawings.draft} longitude={ownship.position.lon} position={canMark ? ownship.position : undefined}/>
+              <AirplanLayer first={airplan.first} bounds={airplan.bounds} label={airplan.label}/></>}
+            onPlaceWaypoint={drawings.place ?? airplan.place ?? (movingWaypointId ? placeWaypoint : undefined)}
             onToggleSurfaceTracks={() => toggleSystem('ais')}
             onPlaceSurfaceTracks={placeSurfaceTracks}
             onInspectPosition={position => { setMissionOpen(false); setNavOpen(false); setRoutesOpen(false); setInspection({ position }); }}
@@ -734,6 +782,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         )}
       </div>
 
+      {drawings.panel}
       {airplan.panel}
       <input ref={aisFileInputRef} type="file" accept=".nmea,.txt,.log" className="hidden"
         onChange={async ev => {
@@ -882,7 +931,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           }} />
       )}
       {entityInspection && selectedSurfaceTrack && (
-        <ContactPanel key={selectedSurfaceTrack.id} track={selectedSurfaceTrack} classifying={entityInspection?.classifying === true}
+        <ContactPanel key={selectedSurfaceTrack.id} track={selectedSurfaceTrack}
           onClose={() => setInspection(null)}
           aisNote={selectedSurfaceTrack.id.startsWith('ais-') ? aisDisplay.notes.get(selectedSurfaceTrack.id) ?? '' : undefined}
           onNote={(note,expected)=>aisDisplay.annotate(selectedSurfaceTrack.id,note,expected)}
@@ -891,9 +940,13 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           onDetails={bootstrapMode && (!selectedSurfaceTrack.received || exercise.ownerOf(selectedSurfaceTrack.id))
             ? () => exercise.details(selectedSurfaceTrack.received || real ? selectedSurfaceTrack.id : 'fakems/'+selectedSurfaceTrack.id)
             : undefined}
-          onClassify={classification => selectedSurfaceTrack.received ? exercise.change(selectedSurfaceTrack, classification)
-            : setEntities(previous => previous.map(entity =>
-            isSurfaceTrack(entity) && entity.id === selectedSurfaceTrack.id ? { ...entity, classification } : entity))}
+          onClassify={classification => {
+            if (selectedSurfaceTrack.id.startsWith('ais-')) {
+              const key = selectedSurfaceTrack.metadata?.source + '/' + selectedSurfaceTrack.id;
+              setAisIdentities(previous => new Map(previous).set(key, classification));
+            } else if (selectedSurfaceTrack.received) exercise.change(selectedSurfaceTrack, classification);
+            else changeIdentity(selectedSurfaceTrack.id, classification);
+          }}
           onAdd={() => addStop(selectedSurfaceTrack.position, selectedSurfaceTrack.id)}
           onDirectTo={() => handleDirectTo(selectedSurfaceTrack.id)}
           onFocus={() => handleContactAction(selectedSurfaceTrack.id, 'focus')}
@@ -914,6 +967,9 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
           {bootstrapMode && selectedEntity.type===EntityType.ENEMY &&
             <SigmaButton onClick={()=>exercise.details(real ? selectedEntity.id : 'fakems/'+selectedEntity.id)}>Show in Sensors</SigmaButton>}
           <PositionFields position={selectedEntity.position} />
+          {selectedPresentation && <IdentitySelect
+            value={selectedPresentation.identification.toLowerCase() as SurfaceClassification}
+            onChange={value => changeIdentity(selectedEntity.id, value)} />}
           <div className="flex gap-2">
             <SigmaButton onClick={() => addStop(selectedEntity.position, selectedEntity.id)}>Add to route</SigmaButton>
             <SigmaButton disabled={!canMark} onClick={() => handleDirectTo(selectedEntity.id)}>Direct-To</SigmaButton>
@@ -928,13 +984,6 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         </Toolbox>
       )}
       </div>
-        {sensorsOpen && <ControlPanel title="Sensors" className="sensor-pane" closeLabel="Close Sensors" onClose={()=>setSensorsOpen(false)}>
-          {real && pair.code && <small className="text-white">GPS and marks will also go to the paired display via Cloudflare.</small>}
-          {real && <SigmaButton aria-pressed={mirror} onClick={()=>setMirror(!mirror)}>
-            {mirror ? 'Stop sharing GPS and marks' : 'Share GPS and marks with Sensors'}
-          </SigmaButton>}
-          <iframe ref={sensorFrame} title="Sigma Sensors" src={sensorUrl} allow="geolocation 'none'" />
-        </ControlPanel>}
         {missionOpen && <ActivityPanel mode={ownshipNavMode} track={track} elapsed={elapsed}
           storageFailed={storageFailed} points={localWaypoints} ready={canMark}
           onStart={() => {
@@ -957,7 +1006,7 @@ function MissionDisplay({ gps, seed, theme, setTheme, streets, setStreets, ownsh
         <DocumentViewer filename={openDoc} onClose={() => setOpenDoc(null)} uiScale={prototypeSettings.uiScale} />
       )}
 
-    </Workspace>
+    </MissionPreviews>
   );
 };
 
